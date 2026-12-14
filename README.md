@@ -91,6 +91,22 @@ The **Tweaks** button (top right) sets your name for the greeting, the clock for
 the top sites row, a random animal on each tab, and for each animal its density,
 speed, direction, size, sway, trails and blur.
 
+## Performance
+
+The page is made to cost as little as possible:
+
+- The animals move at 20 frames a second, and at 12 once the page hasn't been
+  touched (mouse, keyboard) for a minute. Nothing is drawn while the tab is in the
+  background or the window is minimised.
+- Firefox only has three layers to put together on each frame: the cells, the grid
+  with the ASCII glyphs, and the out-of-focus foreground, which is blurred on a
+  small image and updated every other frame.
+- The clock only updates the page when the minute changes; widgets stop their
+  timers while the tab is hidden.
+
+To save more, in **Tweaks**: turn off *Foreground blur*, lower *Density*, or raise
+*Cell size* (fewer, bigger cells).
+
 ## Widgets
 
 Tick them in the Widgets column of the menu. They stack in the bottom left corner

@@ -1017,7 +1017,7 @@ const R = {
   bloCtx: null,
   bimg: null,
   bbuf: null,
-  overlay: document.getElementById("grid"),
+  vig: null, // vignette: brightness of each cell, out of 256
   occ: null,
   tLife: null,
   tChar: null,
@@ -1028,6 +1028,9 @@ const R = {
 };
 R.loCtx = R.lo.getContext("2d", { alpha: false });
 R.bloCtx = R.blo.getContext("2d");
+R.bb = [0, 0, 0, 0]; // cells covered by out-of-focus animals this frame
+R.grid = document.createElement("canvas");
+R.bokehDrawn = true; // so the first frame decides whether the layer shows
 
 function resize() {
   R.dpr = window.devicePixelRatio || 1;
@@ -1043,10 +1046,8 @@ function resize() {
   R.lo.width = R.blo.width = R.cols;
   R.lo.height = R.blo.height = R.rows;
   // CSS size: whole device pixels per cell, so the enlarged cells stay crisp
-  for (const c of [world, R.overlay]) {
-    c.style.width = `${R.W / R.dpr}px`;
-    c.style.height = `${R.H / R.dpr}px`;
-  }
+  world.style.width = `${R.W / R.dpr}px`;
+  world.style.height = `${R.H / R.dpr}px`;
   for (const c of [R.lo, R.blo]) {
     c.style.width = `${(R.cols * R.cell) / R.dpr}px`;
     c.style.height = `${(R.rows * R.cell) / R.dpr}px`;
@@ -1055,6 +1056,8 @@ function resize() {
   R.buf = new Uint32Array(R.img.data.buffer);
   R.bimg = R.bloCtx.createImageData(R.cols, R.rows);
   R.bbuf = new Uint32Array(R.bimg.data.buffer);
+  R.bplanes = new Float32Array(R.cols * R.rows * 4);
+  R.btemp = new Float32Array(R.cols * R.rows * 4);
 
   const n = R.cols * R.rows;
   R.occ = new Int16Array(n);
@@ -1067,23 +1070,106 @@ function resize() {
   applyBackground();
 
   R.font = `600 ${Math.round(R.cell * 1.02)}px "Geist Mono", ui-monospace, monospace`;
-  drawOverlay();
+  computeVignette();
+  // the grid lines, drawn once: each frame starts from a copy of them
+  R.grid.width = R.W;
+  R.grid.height = R.H;
+  const gg = R.grid.getContext("2d");
+  gg.fillStyle = GRID_LINE;
+  for (let i = 0; i <= R.cols; i++) gg.fillRect(i * R.cell, 0, R.line, R.H);
+  for (let j = 0; j <= R.rows; j++) gg.fillRect(0, j * R.cell, R.W, R.line);
 }
 
-function drawOverlay() {
-  const o = R.overlay;
-  o.width = R.W;
-  o.height = R.H;
-  const g = o.getContext("2d");
-  g.clearRect(0, 0, R.W, R.H);
-  g.fillStyle = GRID_LINE;
-  for (let i = 0; i <= R.cols; i++) g.fillRect(i * R.cell, 0, R.line, R.H);
-  for (let j = 0; j <= R.rows; j++) g.fillRect(0, j * R.cell, R.W, R.line);
-  const rg = g.createRadialGradient(R.W / 2, R.H * 0.45, Math.min(R.W, R.H) * 0.2, R.W / 2, R.H * 0.5, Math.hypot(R.W, R.H) * 0.62);
+// The vignette darkens the cells themselves: as a layer of its own over the
+// whole page, Firefox had to blend it in again on every frame.
+function computeVignette() {
+  const c = document.createElement("canvas");
+  c.width = R.cols;
+  c.height = R.rows;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  // the same gradient as before, drawn at one pixel per cell (pixel centres are cell centres)
+  const s = 1 / R.cell;
+  const rg = g.createRadialGradient((R.W / 2) * s, R.H * 0.45 * s, Math.min(R.W, R.H) * 0.2 * s, (R.W / 2) * s, R.H * 0.5 * s, Math.hypot(R.W, R.H) * 0.62 * s);
   rg.addColorStop(0, "rgba(0,0,0,0)");
   rg.addColorStop(1, "rgba(0,0,0,0.55)");
   g.fillStyle = rg;
-  g.fillRect(0, 0, R.W, R.H);
+  g.fillRect(0, 0, R.cols, R.rows);
+  const d = g.getImageData(0, 0, R.cols, R.rows).data;
+  R.vig = new Uint16Array(R.cols * R.rows);
+  for (let n = 0; n < R.vig.length; n++) R.vig[n] = 256 - d[n * 4 + 3];
+}
+
+function applyVignette(buf) {
+  const vig = R.vig;
+  for (let n = 0; n < buf.length; n++) {
+    const m = vig[n];
+    if (m >= 256) continue;
+    const p = buf[n];
+    buf[n] = 0xff000000 | (((((p >>> 16) & 255) * m) >> 8) << 16) | (((((p >>> 8) & 255) * m) >> 8) << 8) | (((p & 255) * m) >> 8);
+  }
+}
+
+// Out-of-focus foreground animals are drawn one pixel per cell; blurring that
+// small image here (two 3-cell box blurs each way, on premultiplied colours)
+// and letting the compositor enlarge it smoothly costs far less than a CSS
+// blur over the whole page.
+function blurBokeh(i0, i1, j0, j1) {
+  const cols = R.cols;
+  const src = R.bbuf;
+  const P = R.bplanes; // r, g, b, a planes, cols * rows each
+  const T = R.btemp;
+  const n = cols * R.rows;
+  // the outermost cells stay empty: they are the zero border of the sums
+  const rows = R.rows;
+  for (let i = 0; i < cols; i++) src[i] = src[(rows - 1) * cols + i] = 0;
+  for (let j = 0; j < rows; j++) src[j * cols] = src[j * cols + cols - 1] = 0;
+  i0 = Math.max(1, i0 - 3);
+  i1 = Math.min(cols - 2, i1 + 3);
+  j0 = Math.max(1, j0 - 3);
+  j1 = Math.min(rows - 2, j1 + 3);
+  if (i0 > i1 || j0 > j1) return;
+  // a one-cell border of zeros around the area, so the sums need no checks
+  for (let j = j0 - 1; j <= j1 + 1; j++) {
+    for (let i = i0 - 1; i <= i1 + 1; i++) {
+      const k = j * cols + i;
+      const p = src[k];
+      const a = (p >>> 24) * (0.6 / 255); // the layer's opacity, baked in
+      const inside = i >= i0 && i <= i1 && j >= j0 && j <= j1 ? 1 : 0;
+      P[k] = (p & 255) * a * inside;
+      P[n + k] = ((p >>> 8) & 255) * a * inside;
+      P[2 * n + k] = ((p >>> 16) & 255) * a * inside;
+      P[3 * n + k] = a * inside;
+      T[k] = T[n + k] = T[2 * n + k] = T[3 * n + k] = 0;
+    }
+  }
+  const third = 1 / 3;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let c = 0; c < 4 * n; c += n) {
+      for (let j = j0; j <= j1; j++) {
+        const row = c + j * cols;
+        for (let i = i0; i <= i1; i++) T[row + i] = (P[row + i - 1] + P[row + i] + P[row + i + 1]) * third;
+      }
+      for (let j = j0; j <= j1; j++) {
+        const row = c + j * cols;
+        for (let i = i0; i <= i1; i++) P[row + i] = (T[row + i - cols] + T[row + i] + T[row + i + cols]) * third;
+      }
+    }
+  }
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const k = j * cols + i;
+      const a = P[3 * n + k];
+      if (a < 0.004) {
+        src[k] = 0;
+        continue;
+      }
+      const inv = 1 / a;
+      const r = Math.min(255, P[k] * inv) | 0;
+      const g = Math.min(255, P[n + k] * inv) | 0;
+      const b = Math.min(255, P[2 * n + k] * inv) | 0;
+      src[k] = (((a * 255) | 0) << 24) | (b << 16) | (g << 8) | r;
+    }
+  }
 }
 
 /* ---------- entities ---------- */
@@ -2191,13 +2277,56 @@ function rasterize(e, order, buf, transparentBg) {
   const cols = R.cols;
   const occ = R.occ;
 
+  // An animal's drawing fits a box (in its own units) usually far smaller
+  // than the square of its radius: only cells inside that box are sampled.
+  // The box is learnt from full scans, which each entity still does on its
+  // first frames and then one frame in 16, so a pose that reaches further
+  // (wings, a claw) widens it.
+  e.scan = (e.scan ?? e.seed & 15) + 1;
+  const box = A.box;
+  const full = !box || e.scan < 24 || (e.scan & 15) === 0;
+  let hu0 = Infinity;
+  let hu1 = -Infinity;
+  let hv0 = Infinity;
+  let hv1 = -Infinity;
+
   for (let j = j0; j <= j1; j++) {
     const dy = j + 0.5 - cy;
-    for (let i = i0; i <= i1; i++) {
+    let a0 = i0;
+    let a1 = i1;
+    if (!full) {
+      // the cells of this row whose centre lies in the box
+      let lo = -Infinity;
+      let hi = Infinity;
+      const us = dy * sn;
+      if (cs > 1e-9 || cs < -1e-9) {
+        const p = (box.u0 - us) / cs;
+        const q = (box.u1 - us) / cs;
+        lo = p < q ? p : q;
+        hi = p < q ? q : p;
+      } else if (us < box.u0 || us > box.u1) continue;
+      const vs = dy * cs;
+      if (sn > 1e-9 || sn < -1e-9) {
+        const p = (vs - box.v1) / sn;
+        const q = (vs - box.v0) / sn;
+        if ((p < q ? p : q) > lo) lo = p < q ? p : q;
+        if ((p < q ? q : p) < hi) hi = p < q ? q : p;
+      } else if (vs < box.v0 || vs > box.v1) continue;
+      if (lo > hi) continue;
+      a0 = Math.max(i0, Math.ceil(cx + lo - 0.5));
+      a1 = Math.min(i1, Math.floor(cx + hi - 0.5));
+    }
+    for (let i = a0; i <= a1; i++) {
       const dx = i + 0.5 - cx;
       const u = dx * cs + dy * sn;
       const v = -dx * sn + dy * cs;
       if (!A.sample(u, v, e)) continue;
+      if (full) {
+        if (u < hu0) hu0 = u;
+        if (u > hu1) hu1 = u;
+        if (v < hv0) hv0 = v;
+        if (v > hv1) hv1 = v;
+      }
       const idx = j * cols + i;
       const a = out.a * fade;
       if (a <= 0.01) continue;
@@ -2223,6 +2352,11 @@ function rasterize(e, order, buf, transparentBg) {
       if (transparentBg) {
         const al = clamp(a * 255, 0, 255) | 0;
         buf[idx] = (al << 24) | (clamp(b, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(r, 0, 255);
+        const bb = R.bb;
+        if (i < bb[0]) bb[0] = i;
+        if (i > bb[1]) bb[1] = i;
+        if (j < bb[2]) bb[2] = j;
+        if (j > bb[3]) bb[3] = j;
         continue;
       }
 
@@ -2237,6 +2371,15 @@ function rasterize(e, order, buf, transparentBg) {
       buf[idx] = (255 << 24) | (b << 16) | (g << 8) | r;
       if (a > 0.5) occ[idx] = order;
     }
+  }
+  if (full && hu0 <= hu1) {
+    // a cell's centre can sit up to a cell from what it shows: keep a margin
+    const m = 1.5 / k;
+    const b = A.box || (A.box = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity });
+    if (hu0 - m < b.u0) b.u0 = hu0 - m;
+    if (hu1 + m > b.u1) b.u1 = hu1 + m;
+    if (hv0 - m < b.v0) b.v0 = hv0 - m;
+    if (hv1 + m > b.v1) b.v1 = hv1 + m;
   }
 }
 
@@ -2282,9 +2425,15 @@ function render(dt) {
   }
   drawFood(buf);
   drawFire(buf);
+  applyVignette(buf);
 
   R.loCtx.putImageData(R.img, 0, 0);
-  ctx.clearRect(0, 0, R.W, R.H);
+
+  // the grid lines, over the pixels and under the glyphs: replacing the last
+  // frame with a copy of them also clears it
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(R.grid, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
 
   ctx.font = R.font;
   ctx.textAlign = "center";
@@ -2333,12 +2482,21 @@ function render(dt) {
 
   drawRipples(half);
 
-  // out-of-focus foreground animals
-  if (bokehs.length || R.bokehDrawn) {
+  // out-of-focus foreground animals, blurred and slow: redrawn every other
+  // frame; the layer is hidden while none is on screen
+  R.bb[0] = R.bb[2] = Infinity;
+  R.bb[1] = R.bb[3] = -Infinity;
+  R.bokehTick = !R.bokehTick;
+  if ((bokehs.length || R.bokehDrawn) && (R.bokehTick || !R.bokehDrawn)) {
     R.bbuf.fill(0);
     for (const b of bokehs) rasterize(b, 0, R.bbuf, true);
-    R.bloCtx.putImageData(R.bimg, 0, 0);
-    R.bokehDrawn = bokehs.length > 0;
+    const shown = R.bb[0] <= R.bb[1] && R.bb[2] <= R.bb[3];
+    if (shown) {
+      blurBokeh(R.bb[0], R.bb[1], R.bb[2], R.bb[3]);
+      R.bloCtx.putImageData(R.bimg, 0, 0);
+    }
+    if (shown !== R.bokehDrawn) R.blo.style.visibility = shown ? "" : "hidden";
+    R.bokehDrawn = shown;
   }
 }
 
@@ -2523,26 +2681,59 @@ function drawRipples(half) {
   }
 }
 
-// Large or high-DPI screens can make a full frame expensive. When the average
-// frame cost gets close to the 60 fps budget, drop to ~30 fps; go back up
-// once it is comfortably cheap again.
+// Frame rate: 20 frames a second is plenty for pixel animals that move a cell
+// at a time. When nobody has touched the page for a minute they carry on at
+// 12. Between frames the page asks Firefox for nothing (a timer, then one
+// display refresh), so the browser can idle. Hidden tabs don't draw at all.
+const FPS = 20;
+const FPS_CALM = 12;
+const CALM_AFTER = 60000;
 let last = 0;
-let frameCost = 0;
-let throttled = false;
-function frame(now) {
+let lastInput = 0;
+let looping = false;
+
+function markActive() {
+  lastInput = performance.now();
+}
+
+function frameGap() {
+  return 1000 / (performance.now() - lastInput > CALM_AFTER ? FPS_CALM : FPS);
+}
+
+function nextFrame() {
+  const wait = last + frameGap() - performance.now() - 12; // wake a little early, then wait for the display
+  if (wait > 4) setTimeout(() => requestAnimationFrame(frame), wait);
+  else requestAnimationFrame(frame);
+}
+
+function startLoop() {
+  if (looping) return;
+  looping = true;
+  last = 0;
   requestAnimationFrame(frame);
+}
+
+function frame(now) {
+  // a hidden tab draws nothing: the loop stops, and starts again when it shows
+  if (document.hidden) {
+    looping = false;
+    return;
+  }
   // a zero-sized window (still loading, minimised) has nothing to draw into
-  if (!R.W || !R.H) return;
-  // 30 frames a second is plenty for slow pixel animals, and halves the work
-  if (last && now - last < 31) return;
-  const dt = last ? clamp((now - last) / 1000, 0, 0.05) : 0.016;
+  if (!R.W || !R.H) {
+    setTimeout(() => requestAnimationFrame(frame), 250);
+    return;
+  }
+  // too early for the next frame (a fast display): wait for another refresh
+  if (last && now - last < frameGap() - 4) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0.016;
   last = now;
-  const t0 = performance.now();
+  nextFrame();
   step(dt);
   render(dt);
-  frameCost = lerp(frameCost, performance.now() - t0, 0.05);
-  if (!throttled && frameCost > 11) throttled = true;
-  else if (throttled && frameCost < 6) throttled = false;
 }
 
 /* =========================================================================
@@ -2561,11 +2752,12 @@ function updateClock() {
     const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
     greet = name ? `${part}, ${name}` : part;
   }
-  $("greeting").textContent = greet;
-
   const date = now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   const time = now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: !settings.clock24 });
-  $("clock").textContent = `${date} · ${time}`.toUpperCase();
+  const clock = `${date} · ${time}`.toUpperCase();
+  // only touch the page when the text changes: each change means a new layout and paint
+  if ($("greeting").textContent !== greet) $("greeting").textContent = greet;
+  if ($("clock").textContent !== clock) $("clock").textContent = clock;
 }
 
 function looksLikeUrl(text) {
@@ -3249,19 +3441,23 @@ async function boot() {
   syncPicker(false);
   setupComposer();
   renderShortcuts();
-  updateClock();
-  let clockTimer = setInterval(updateClock, 1000);
+  // the clock shows minutes: wake just after each new minute
+  let clockTimer = 0;
+  const tickClock = () => {
+    updateClock();
+    clockTimer = setTimeout(tickClock, 60000 - (Date.now() % 60000) + 50);
+  };
+  tickClock();
   showHint();
 
   // pause the clock while the tab is hidden; refresh it and the top sites on return
   document.addEventListener("visibilitychange", () => {
-    clearInterval(clockTimer);
+    clearTimeout(clockTimer);
     clockTimer = 0;
     if (document.hidden) return;
-    updateClock();
-    clockTimer = setInterval(updateClock, 1000);
+    tickClock();
     renderShortcuts();
-    last = 0;
+    startLoop();
   });
 
   window.addEventListener("resize", () => {
@@ -3281,7 +3477,9 @@ async function boot() {
     pointer.x = ev.clientX * R.dpr;
     pointer.y = ev.clientY * R.dpr;
     pointer.active = true;
+    markActive();
   });
+  for (const type of ["pointerdown", "keydown", "wheel", "focus"]) window.addEventListener(type, markActive, { capture: true, passive: true });
   document.addEventListener("pointerleave", () => (pointer.active = false));
   window.addEventListener("blur", () => (pointer.active = false));
 
@@ -3322,7 +3520,8 @@ async function boot() {
     });
   }
 
-  requestAnimationFrame(frame);
+  markActive();
+  startLoop();
 }
 
 boot();

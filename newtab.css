@@ -56,11 +56,12 @@ button {
   cursor: pointer;
 }
 
-/* The pixels and the blurred foreground are drawn one pixel per cell and
-   enlarged by the compositor; the grid is drawn once; only the ASCII glyphs
-   are drawn at full size. newtab.js sets the sizes. */
+/* Three layers, as few as possible since Firefox blends every one of them on
+   each frame: the pixels, one per cell, enlarged by the compositor; the grid
+   lines and ASCII glyphs at full size; and the out-of-focus foreground, one
+   pixel per cell too, blurred by newtab.js and enlarged smoothly. newtab.js
+   sets the sizes. */
 #pixels,
-#grid,
 #world,
 #bokeh {
   position: fixed;
@@ -70,18 +71,9 @@ button {
   pointer-events: none;
 }
 
-#pixels,
-#bokeh {
-  image-rendering: pixelated;
-}
-
 #pixels {
+  image-rendering: pixelated;
   background: rgb(13, 16, 22);
-}
-
-#bokeh {
-  filter: blur(10px);
-  opacity: 0.6;
 }
 
 /* ---------- Glass ---------- */
