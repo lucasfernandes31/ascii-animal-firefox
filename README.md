@@ -5,8 +5,8 @@ A Firefox port of the Chrome extension
 by Pawan-webdeveloper (MIT licence, see `LICENSE`), with a few additions.
 
 It replaces the New Tab page with pixel and ASCII animals drifting around a search
-bar: butterflies, koi, jellyfish, dragonflies, frogs, cranes, crabs, and three
-animals added in this version: sea turtles, fireflies and dragons.
+bar: butterflies, koi, jellyfish, dragonflies, frogs, cranes, crabs, and four
+animals added in this version: sea turtles, fireflies, dragons and schools of fish.
 
 ![Butterflies around the search bar](docs/screenshots/butterflies.jpg)
 
@@ -14,7 +14,7 @@ Firefox 140 or later is required.
 
 ## Features
 
-- **10 animals**, picked from the burger menu (top left) or with the number keys.
+- **11 animals**, picked from the burger menu (top left) or with the keyboard.
 - **Backgrounds** for each animal: forest, meadow, pond or seabed. Each animal
   remembers its own background.
 - **Dragons** breathe fire when you click them, and now and then snort a few sparks.
@@ -22,6 +22,9 @@ Firefox 140 or later is required.
   too: they burn slowly, smoke, then stay as ash until the next tab. Under the sea,
   dragons blow bubbles instead.
 - **Koi** come and eat when you click the water.
+- **Fish schools**: small fish of different colours swim in schools. Move the mouse
+  close to a school and it follows the cursor, circling round it; click to scatter
+  it.
 - **Widgets** in the bottom left corner: stock quotes, weather, calendar and notes.
 - A classic search bar, and your most visited sites shown by their name
   ("Gmail", "YouTube") rather than their address.
@@ -29,6 +32,8 @@ Firefox 140 or later is required.
 | Dragons over the forest | Dragons under the sea |
 | --- | --- |
 | ![Dragon fire burning the forest](docs/screenshots/dragons-forest.jpg) | ![Dragons blowing bubbles on the seabed](docs/screenshots/dragons-seabed.jpg) |
+
+![Schools of small fish](docs/screenshots/fish-schools.jpg)
 
 | The burger menu | Widgets over the pond |
 | --- | --- |
@@ -70,7 +75,7 @@ the changes. The setting lives in *Settings > Home > New tabs*.
 
 | Key | Action |
 | --- | --- |
-| `1` to `9`, `0` | Switch animal (`0` is dragons) |
+| `1` to `9`, `0`, `-` | Switch animal (`0` is dragons, `-` is fish schools) |
 | `/` | Focus the search bar |
 | `Enter` | Search with Firefox's default engine, or open the typed address |
 | `Esc` | Close the menu or the Tweaks panel |
@@ -117,7 +122,7 @@ sites: an **Allow** button opens a small page where Firefox asks you to confirm.
 | Settings synced with the Google account | Settings synced with the Firefox account (`storage.sync`) |
 | Sliders styled with `::-webkit-slider-*` | Sliders styled with `::-moz-range-*` |
 | Frosted glass search bar on two lines, shortcuts inside it | Classic opaque search bar on one line, shortcuts below it |
-| 7 animals | 10: sea turtles (`8`), fireflies (`9`) and dragons (`0`) added |
+| 7 animals | 11: sea turtles (`8`), fireflies (`9`), dragons (`0`) and fish schools (`-`) added |
 | Shortcuts: the page title if 22 characters or less, otherwise the address (`mail.google.com`) | The site name taken from the title ("Gmail", "YouTube"), without counters or email addresses |
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |

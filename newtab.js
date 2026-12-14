@@ -812,7 +812,77 @@ const ANIMALS = [
       return hit(c, 0.95, 0, shade * (0.92 + 0.16 * vnoise(u * 0.6, w * 0.6, e.seed + 7)));
     },
   },
+  {
+    id: "schools",
+    label: "Fish school",
+    swatch: [90, 190, 255],
+    icon: { angle: 0, phase: 2.2, sway: 0.6 }, // a little fish swimming right
+    radius: 13, // the koi's shape, drawn small
+    scale: 0.42,
+    count: 36,
+    speed: 15,
+    turn: 2.6,
+    phaseRate: 9,
+    mode: "wander",
+    school: true,
+    bokehCount: 1,
+    hint: "Move the mouse near a school of fish",
+    retarget: [3, 7],
+    direction: 0,
+    spread: 1,
+    trail: { chars: "·.", color: [140, 180, 220], life: 0.9, at: [[-11, 0]] },
+    // one palette per school, in the koi's format: a body colour with patches
+    variants: [
+      { base: [96, 196, 255], patch: [40, 80, 170], thr: 0.6 },
+      { base: [210, 218, 230], patch: [120, 134, 160], thr: 0.62 },
+      { base: [255, 206, 72], patch: [226, 140, 34], thr: 0.6 },
+      { base: [255, 128, 76], patch: [200, 60, 42], thr: 0.6 },
+      { base: [140, 232, 156], patch: [48, 140, 96], thr: 0.62 },
+    ],
+    init(e, opts) {
+      e.orbit = rand(0, TAU);
+      e.ring = Math.random();
+      if (opts.bokeh) return;
+      // join the school with the fewest fish, next to its members
+      const n = clamp(Math.round(desiredCount(this) / 7), 2, 5);
+      const size = new Array(n).fill(0);
+      const mate = [];
+      for (const o of entities) {
+        if (o.A !== this || o.leaving || o.bokeh || o.school >= n) continue;
+        size[o.school]++;
+        mate[o.school] = o;
+      }
+      e.school = size.indexOf(Math.min(...size));
+      e.pal = this.variants[e.school % this.variants.length];
+      // a school swims at one depth, rather near the surface, so its fish look alike
+      const m = mate[e.school];
+      e.z = m ? clamp(m.z + rand(-0.05, 0.05), 0, 1) : rand(0.7, 1);
+      if (m && !opts.x) {
+        e.x = m.x + rand(-6, 6) * R.cell;
+        e.y = m.y + rand(-6, 6) * R.cell;
+        e.heading = m.heading + rand(-0.3, 0.3);
+      }
+    },
+    onScare(e) {
+      // a click scatters the school, and it keeps away from the mouse a moment
+      const S = schoolState(this, e.school);
+      S.followUntil = 0;
+      S.calmUntil = simTime + 1.6;
+    },
+    prep(e, sway) {
+      ANIMAL_BY_ID.koi.prep(e, sway);
+    },
+    sample(u, v, e) {
+      return ANIMAL_BY_ID.koi.sample(u, v, e);
+    },
+  },
 ];
+
+// the shared state of each school of an animal with `school: true`
+function schoolState(A, id) {
+  A.schools ||= [];
+  return (A.schools[id] ||= { target: rand(0, TAU), retargetAt: 0, followUntil: 0, calmUntil: 0 });
+}
 
 const ANIMAL_BY_ID = Object.fromEntries(ANIMALS.map((a) => [a.id, a]));
 
@@ -1061,6 +1131,7 @@ function makeEntity(A, opts = {}) {
     scareY: 0,
   };
   e.heading = e.target = dirRad + (A.mode === "flow" ? e.baseOff * Math.PI * tune.spread * 0.35 : rand(-1, 1) * Math.PI * tune.spread);
+  if (A.init) A.init(e, opts);
   return e;
 }
 
@@ -1939,7 +2010,80 @@ function step(dt) {
       }
     }
 
-    if (!e.bokeh) {
+    // schooling fish: swim with their school, and follow the mouse when it passes by
+    if (A.school && !e.bokeh && !e.leaving) {
+      const S = schoolState(A, e.school);
+      if (t >= S.retargetAt) {
+        S.target = dirRad + rand(-1, 1) * Math.PI * tune.spread;
+        S.retargetAt = t + rand(A.retarget[0], A.retarget[1]);
+      }
+      dx = Math.cos(S.target);
+      dy = Math.sin(S.target);
+      const L = 21 * k * R.cell; // one body length
+      const near = 5 * L; // far enough for a straggler to find its way back
+      const gap = 0.85 * L; // about a body length apart, so each fish stays readable
+      let n = 0;
+      let cx = 0;
+      let cy = 0;
+      let ax = 0;
+      let ay = 0;
+      for (const o of entities) {
+        if (o === e || o.A !== A || o.leaving || o.bokeh) continue;
+        const ox = o.x - e.x;
+        const oy = o.y - e.y;
+        const d = Math.hypot(ox, oy);
+        if (d > near) continue;
+        if (o.school !== e.school) {
+          // other schools: keep out of their way, so the colours don't mix
+          if (d > 0 && d < gap * 1.6) {
+            const w = (1 - d / (gap * 1.6)) * 2;
+            dx -= (ox / d) * w;
+            dy -= (oy / d) * w;
+          }
+          continue;
+        }
+        n++;
+        cx += ox;
+        cy += oy;
+        ax += Math.cos(o.heading);
+        ay += Math.sin(o.heading);
+        if (d > 0 && d < gap) {
+          const w = (1 - d / gap) * 3;
+          dx -= (ox / d) * w;
+          dy -= (oy / d) * w;
+        }
+      }
+      if (n) {
+        const cl = Math.hypot(cx, cy) || 1;
+        const pullIn = 0.8 * Math.min(1, cl / n / (near * 0.35));
+        dx += (cx / cl) * pullIn;
+        dy += (cy / cl) * pullIn;
+        const al = Math.hypot(ax, ay) || 1;
+        dx += (ax / al) * 1.1;
+        dy += (ay / al) * 1.1;
+      }
+      // notice the mouse passing close by; once following, keep track of it further out
+      const sense = (t < S.followUntil ? 220 : 110) * R.dpr + reach;
+      if (pointer.active && t >= S.calmUntil && Math.hypot(pointer.x - e.x, pointer.y - e.y) < sense) S.followUntil = t + 2.5;
+      if (pointer.active && t < S.followUntil) {
+        // gather round the mouse, each fish on its own slowly turning ring
+        e.orbit += dt * (0.5 + 0.5 * e.ring);
+        const ring = (1 + 1.2 * e.ring) * L;
+        // (kept on screen: with the mouse at an edge, the ring would cross it and split the school)
+        const tx = clamp(pointer.x + Math.cos(e.orbit) * ring, L, R.W - L) - e.x;
+        const ty = clamp(pointer.y + Math.sin(e.orbit) * ring, L, R.H - L) - e.y;
+        const d = Math.hypot(tx, ty) || 1;
+        // a strong pull from afar, a light one once there, so they don't pile up
+        const w = 1.6 + 2.6 * clamp(d / (2 * L), 0, 1);
+        dx += (tx / d) * w;
+        dy += (ty / d) * w;
+        boost = 1 + 4.5 * clamp(d / (4 * L), 0, 1); // dart after it, slow down once there
+        turnMul = 2.2;
+      }
+      crowd = 0;
+    }
+
+    if (!e.bokeh && crowd > 0) {
       for (const o of entities) {
         if (o === e || o.leaving || Math.abs(o.z - e.z) > 0.35) continue;
         const ox = e.x - o.x;
@@ -1997,20 +2141,22 @@ function step(dt) {
     e.y += e.vy * dt;
 
     // wrap around, re-entering at a fresh spot along the far edge
+    // (a school keeps its line, so it comes back in one piece)
     const m = reach + 4 * R.cell;
+    const keep = A.school && !e.bokeh;
     if (e.x < -m) {
       e.x = R.W + m;
-      e.y = rand(0, R.H);
+      if (!keep) e.y = rand(0, R.H);
     } else if (e.x > R.W + m) {
       e.x = -m;
-      e.y = rand(0, R.H);
+      if (!keep) e.y = rand(0, R.H);
     }
     if (e.y < -m) {
       e.y = R.H + m;
-      e.x = rand(0, R.W);
+      if (!keep) e.x = rand(0, R.W);
     } else if (e.y > R.H + m) {
       e.y = -m;
-      e.x = rand(0, R.W);
+      if (!keep) e.x = rand(0, R.W);
     }
 
     if (A.update && !e.bokeh) A.update(e, dt, t);
@@ -3146,7 +3292,7 @@ async function boot() {
       $("query").focus();
       return;
     }
-    const n = ev.key === "0" ? 10 : parseInt(ev.key, 10);
+    const n = ev.key === "0" ? 10 : ev.key === "-" ? 11 : parseInt(ev.key, 10);
     if (n >= 1 && n <= ANIMALS.length) {
       switchAnimal(ANIMALS[n - 1].id);
       syncPicker();
