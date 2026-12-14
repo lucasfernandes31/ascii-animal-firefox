@@ -1,0 +1,1151 @@
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  --bg: #0a0c11;
+  --text: #eef1f7;
+  --muted: rgba(226, 232, 245, 0.56);
+  --faint: rgba(226, 232, 245, 0.34);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --accent: rgb(50, 135, 255);
+  --glass-bg: rgba(16, 19, 27, 0.5);
+  --blur: 3.5px;
+  /* opaque surfaces: search bar and animal menu */
+  --surface: #1a1d24;
+  --surface-border: rgba(255, 255, 255, 0.12);
+  --surface-border-hover: rgba(255, 255, 255, 0.2);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* The pixels and the blurred foreground are drawn one pixel per cell and
+   enlarged by the compositor; the grid is drawn once; only the ASCII glyphs
+   are drawn at full size. newtab.js sets the sizes. */
+#pixels,
+#grid,
+#world,
+#bokeh {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: block;
+  pointer-events: none;
+}
+
+#pixels,
+#bokeh {
+  image-rendering: pixelated;
+}
+
+#pixels {
+  background: rgb(13, 16, 22);
+}
+
+#bokeh {
+  filter: blur(10px);
+  opacity: 0.6;
+}
+
+/* ---------- Glass ---------- */
+
+.glass {
+  position: relative;
+  background: var(--glass-bg);
+  border: 1px solid var(--line);
+  /* The Chrome version adds url(#glass-warp), an SVG displacement filter, to this
+     chain. Firefox can't run that filter on the backdrop and then drops the whole
+     backdrop-filter, blur included, so it is left out here. */
+  backdrop-filter: blur(var(--blur)) saturate(1.35) brightness(0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 10px 40px -12px rgba(0, 0, 0, 0.7),
+    0 2px 6px -2px rgba(0, 0, 0, 0.5);
+}
+
+.glass::before {
+  /* soft sheen along the top edge */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 38%);
+}
+
+/* ---------- Top bar ---------- */
+
+.top-bar {
+  position: fixed;
+  top: 14px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ---------- Menu of animals and backgrounds (top left) ---------- */
+
+.menu {
+  pointer-events: auto;
+  position: absolute;
+  left: 14px;
+  top: 0;
+}
+
+.menu-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded="true"] {
+  border-color: var(--surface-border-hover);
+}
+
+/* the three bars fold into a cross while the menu is open */
+.burger .bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 200ms ease,
+    opacity 140ms ease;
+}
+
+.menu-button[aria-expanded="true"] .bar-top {
+  transform: translateY(5px) rotate(45deg);
+}
+
+.menu-button[aria-expanded="true"] .bar-mid {
+  opacity: 0;
+}
+
+.menu-button[aria-expanded="true"] .bar-bot {
+  transform: translateY(-5px) rotate(-45deg);
+}
+
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 12px 32px -10px rgba(0, 0, 0, 0.8),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+  transform-origin: top left;
+  animation: tweaks-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.menu-panel[hidden] {
+  display: none;
+}
+
+.menu-section {
+  min-width: 168px;
+}
+
+.menu-section + .menu-section {
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+}
+
+.menu-heading {
+  margin: 0;
+  padding: 7px 10px 5px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.menu-for {
+  color: var(--faint);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.menu-list {
+  max-height: calc(100vh - 100px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  list-style: none;
+  border-radius: 8px;
+  outline: none;
+}
+
+/* tiny pixel sprite of each animal, drawn by newtab.js at whole device pixels */
+.animal-icon {
+  flex: none;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.menu-list [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 8px;
+  color: rgba(238, 241, 247, 0.8);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-list [role="option"].active {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.menu-list [role="option"][aria-selected="true"] {
+  background: rgba(50, 135, 255, 0.16);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* widgets can be on together: a check box at the end of each row */
+.menu-list[aria-multiselectable="true"] [role="option"]::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  border: 1.5px solid rgba(238, 241, 247, 0.28);
+  border-radius: 4px;
+}
+
+.menu-list[aria-multiselectable="true"] [role="option"][aria-selected="true"]::after {
+  border-color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 11px no-repeat,
+    var(--accent);
+}
+
+/* keyboard users see which option the arrow keys are on */
+.menu-list:focus-visible [role="option"].active {
+  box-shadow: inset 0 0 0 1.5px rgba(120, 170, 255, 0.7);
+}
+
+/* on a narrow window the backgrounds go under the animals */
+@media (max-width: 420px) {
+  .menu-panel {
+    flex-direction: column;
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+  }
+
+  .menu-section + .menu-section {
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .menu-list {
+    max-height: none;
+  }
+}
+
+/* ---------- Widgets (bottom left) ---------- */
+
+/* the stack grows up from the corner; past its height it starts a second
+   column (widgets.js lowers the height when the search bar comes close) */
+.widgets {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  gap: 8px;
+  max-height: calc(100vh - 70px);
+  pointer-events: none;
+}
+
+.widgets:empty {
+  display: none;
+}
+
+.widget {
+  pointer-events: auto;
+  width: 236px;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 10px 28px -12px rgba(0, 0, 0, 0.8),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.35;
+  animation: tweaks-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.w-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  margin-bottom: 2px;
+}
+
+.w-title {
+  color: var(--muted);
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.w-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-faint {
+  color: var(--faint);
+}
+
+.w-big {
+  font-size: 22px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-btn {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.w-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.w-btn[aria-pressed="true"] {
+  background: rgba(50, 135, 255, 0.18);
+  color: var(--text);
+}
+
+.w-btn-solid {
+  padding: 4px 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+.w-btn-solid:hover {
+  background: rgb(70, 150, 255);
+}
+
+.w-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(120, 170, 255);
+  text-decoration: underline;
+}
+
+.w-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.w-note[hidden] {
+  display: none;
+}
+
+/* stock */
+.w-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.w-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(226, 232, 245, 0.3);
+}
+
+.w-dot.on {
+  background: rgb(74, 222, 128);
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+}
+
+.w-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.w-change {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.w-change.up {
+  color: rgb(74, 222, 128);
+}
+
+.w-change.down {
+  color: rgb(248, 113, 113);
+}
+
+.w-chart-box {
+  margin: 6px 0 4px;
+  height: 50px;
+}
+
+.w-chart {
+  display: block;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.w-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.w-ranges {
+  display: flex;
+  gap: 2px;
+}
+
+.w-updated {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* weather */
+.w-place {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-weather[hidden],
+.w-city[hidden],
+.w-place[hidden] {
+  display: none;
+}
+
+.w-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.w-wicon {
+  flex: none;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.w-hilo {
+  display: flex;
+  flex-direction: column;
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.w-meta {
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+.w-days {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.w-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-city {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.w-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 12.5px;
+}
+
+.w-input:focus {
+  border-color: rgba(120, 170, 255, 0.7);
+}
+
+/* calendar */
+.w-month {
+  margin-left: -6px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.w-nav {
+  display: flex;
+}
+
+.w-nav .w-btn {
+  padding: 0 7px;
+  font-size: 15px;
+}
+
+.w-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-cal.weeks .w-cal-row {
+  grid-template-columns: 0.8fr repeat(7, 1fr);
+}
+
+.w-cal-row > span {
+  margin: 1px;
+  padding: 3px 0;
+  border-radius: 6px;
+  color: rgba(238, 241, 247, 0.82);
+}
+
+.w-cal-row.head > span {
+  color: var(--faint);
+  font-size: 10.5px;
+  text-transform: uppercase;
+}
+
+.w-cal-row > .w-wk {
+  color: rgba(226, 232, 245, 0.26);
+  font-size: 10px;
+}
+
+.w-cal-row > .weekend {
+  color: var(--muted);
+}
+
+.w-cal-row > .out {
+  color: rgba(226, 232, 245, 0.2);
+}
+
+.w-cal-row > .today {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* notes */
+.w-saved {
+  font-size: 11px;
+}
+
+.w-notes {
+  display: block;
+  width: 100%;
+  height: 96px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: vertical;
+  scrollbar-width: thin;
+}
+
+.w-notes:focus {
+  border-color: rgba(120, 170, 255, 0.7);
+}
+
+/* too little room: the animals and the search bar come first */
+@media (max-width: 700px), (max-height: 460px) {
+  .widgets {
+    display: none;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.menu-button:focus-visible,
+.w-btn:focus-visible,
+.w-link:focus-visible,
+.tweaks-toggle:focus-visible,
+.pill:focus-visible,
+.send:focus-visible,
+.shortcut:focus-visible {
+  outline: 2px solid rgba(120, 170, 255, 0.7);
+  outline-offset: 1px;
+}
+
+.tweaks-toggle {
+  pointer-events: auto;
+  position: absolute;
+  right: 14px;
+  top: 0;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  color: rgba(238, 241, 247, 0.82);
+  font-size: 12.5px;
+  font-weight: 450;
+  box-sizing: content-box;
+  border-width: 1px;
+}
+
+.tweaks-toggle:hover,
+.tweaks-toggle[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* ---------- Stage ---------- */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 9vh;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.masthead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.clock {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
+  min-height: 1em;
+}
+
+.greeting {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 450;
+  letter-spacing: -0.018em;
+  color: var(--text);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.7),
+    0 2px 24px rgba(0, 0, 0, 0.85);
+}
+
+/* A plain, opaque search bar: one line, no glass. */
+.composer {
+  pointer-events: auto;
+  width: min(720px, calc(100vw - 32px));
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 7px 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  box-shadow:
+    0 6px 24px -8px rgba(0, 0, 0, 0.7),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.composer:hover {
+  border-color: var(--surface-border-hover);
+}
+
+.composer:focus-within {
+  border-color: rgba(50, 135, 255, 0.85);
+  box-shadow:
+    0 0 0 3px rgba(50, 135, 255, 0.22),
+    0 6px 24px -8px rgba(0, 0, 0, 0.7);
+}
+
+.composer-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+#query {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 15.5px;
+  letter-spacing: -0.005em;
+}
+
+#query::placeholder {
+  color: var(--muted);
+}
+
+/* Top sites sit in their own row under the search bar. */
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(720px, calc(100vw - 32px));
+  margin-top: 18px;
+}
+
+/* display: flex would otherwise override the hidden attribute ("Show top sites" off) */
+.shortcuts[hidden],
+.shortcuts:empty {
+  display: none;
+}
+
+.shortcut {
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  max-width: 168px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #15181e;
+  color: rgba(238, 241, 247, 0.85);
+  font-size: 12.5px;
+  text-decoration: none;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.6);
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.shortcut:hover {
+  background: #1f232b;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--text);
+}
+
+.shortcut img {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.shortcut span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.send {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.send:disabled {
+  cursor: default;
+}
+
+.send:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+
+.send:not(:disabled):hover {
+  background: rgb(78, 152, 255);
+}
+
+/* ---------- Hint ---------- */
+
+.hint {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  margin: 0;
+  translate: -50% 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(10, 12, 17, 0.55);
+  border: 1px solid var(--line);
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  transition:
+    opacity 420ms ease,
+    translate 420ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.hint.show {
+  opacity: 1;
+  translate: -50% 0;
+}
+
+.hint:empty {
+  display: none;
+}
+
+/* ---------- Tweaks ---------- */
+
+.tweaks {
+  position: fixed;
+  top: 52px;
+  right: 14px;
+  width: 268px;
+  max-height: calc(100vh - 66px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  z-index: 6;
+  --glass-bg: rgba(14, 16, 23, 0.72);
+  --blur: 14px;
+  animation: tweaks-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.tweaks[hidden] {
+  display: none;
+}
+
+@keyframes tweaks-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+
+.tweaks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tweaks-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tweaks-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pill {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  color: rgba(238, 241, 247, 0.85);
+}
+
+.pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+.pill.icon {
+  width: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.tweaks-body {
+  overflow-y: auto;
+  padding: 4px 16px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.tweaks-section {
+  margin: 14px 0 4px;
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  row-gap: 7px;
+  padding: 8px 0 4px;
+}
+
+.control label {
+  font-size: 12.5px;
+  color: rgba(238, 241, 247, 0.86);
+}
+
+.control output {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.control input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* Firefox styles the slider through ::-moz-range-* instead of ::-webkit-slider-*,
+   and centres the thumb on the track by itself. */
+.control input[type="range"]::-moz-range-track {
+  height: 3px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 var(--p, 50%),
+    rgba(255, 255, 255, 0.12) var(--p, 50%) 100%
+  );
+}
+
+.control input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.control input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 2px solid rgba(120, 170, 255, 0.7);
+  outline-offset: 2px;
+}
+
+.control input[type="text"] {
+  grid-column: 1 / -1;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  outline: 0;
+  font-size: 13px;
+}
+
+.control input[type="text"]:focus {
+  border-color: rgba(120, 170, 255, 0.55);
+}
+
+.control.switch {
+  padding: 9px 0 5px;
+}
+
+.toggle {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 160ms ease;
+}
+
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: translate 180ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.toggle[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.toggle[aria-checked="true"]::after {
+  translate: 12px 0;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid rgba(120, 170, 255, 0.7);
+  outline-offset: 2px;
+}
+
+@media (max-height: 520px) {
+  .stage {
+    padding-bottom: 0;
+  }
+  .masthead {
+    margin-bottom: 16px;
+  }
+}

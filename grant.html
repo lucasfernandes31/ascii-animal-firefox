@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ASCII Animals – widget access</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0a0c11; color: #eef1f7; font: 15px system-ui, sans-serif; }
+      main { max-width: 440px; padding: 28px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #1a1d24; }
+      button { margin-top: 12px; padding: 9px 16px; border: 0; border-radius: 8px; background: rgb(50,135,255); color: #fff; font: inherit; cursor: pointer; }
+      p { color: rgba(226,232,245,.7); line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 style="font-size: 18px; margin: 0">Widget access</h1>
+      <p>The stock and weather widgets need Firefox's OK to reach Yahoo Finance and Open-Meteo.</p>
+      <button id="go" type="button">Allow</button>
+      <p id="out"></p>
+    </main>
+    <script src="grant.js"></script>
+  </body>
+</html>
