@@ -534,8 +534,8 @@ function mountStock(W) {
     change.classList.toggle("up", up);
     change.classList.toggle("down", !up);
     const open = marketOpen(q);
-    status.textContent = "";
-    status.append(h("i", { class: `w-dot${open ? " on" : ""}` }), open ? "Open" : "Closed");
+    status.textContent = open ? "Open" : "Closed";
+    status.classList.toggle("open", open);
     updated.textContent = waiting ? "Loading…" : q.time ? timeText(q.time) : "";
     chart = drawChart(canvas, q, up ? UP : DOWN);
   }

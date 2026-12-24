@@ -522,23 +522,12 @@ button {
 
 /* stock */
 .w-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   color: var(--faint);
   font-size: 11px;
 }
 
-.w-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(226, 232, 245, 0.3);
-}
-
-.w-dot.on {
-  background: rgb(74, 222, 128);
-  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+.w-status.open {
+  color: rgb(74, 222, 128);
 }
 
 .w-price-row {
