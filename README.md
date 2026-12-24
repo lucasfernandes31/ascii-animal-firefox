@@ -16,7 +16,8 @@ Firefox 140 or later is required.
 
 - **11 animals**, picked from the burger menu (top left) or with the keyboard.
 - **Backgrounds** for each animal: forest, meadow, pond or seabed. Each animal
-  remembers its own background.
+  comes with the one that suits it (dragons over the forest, fish schools on the
+  seabed…) and remembers the one you pick instead, or none.
 - **Dragons** breathe fire when you click them, and now and then snort a few sparks.
   Over the forest, the fire sets the tree below alight, sometimes a few neighbours
   too: they burn slowly, smoke, then stay as ash until the next tab. Under the sea,
@@ -152,7 +153,7 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
-| Plain background | Backgrounds to choose from (forest, meadow, pond, seabed, or none), remembered per animal |
+| Plain background | Backgrounds to choose from (forest, meadow, pond, seabed, or none), with a default one and your pick remembered for each animal |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
 | None | Manifest: `gecko` id and data collection declaration (none, except the weather city, with consent), required by addons.mozilla.org |
 

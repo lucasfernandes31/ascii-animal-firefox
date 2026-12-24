@@ -156,6 +156,7 @@ const ANIMALS = [
   {
     id: "butterflies",
     label: "Butterfly",
+    background: "meadow",
     swatch: [50, 135, 255],
     icon: { angle: -90, phase: 0 }, // menu icon: facing up, wings wide open
     radius: 10,
@@ -208,6 +209,7 @@ const ANIMALS = [
   {
     id: "koi",
     label: "Koi",
+    background: "pond",
     swatch: [244, 196, 44],
     icon: { angle: 0, phase: 2.2, sway: 0.6, variant: 0 }, // red-and-white koi swimming right
     radius: 13,
@@ -262,6 +264,7 @@ const ANIMALS = [
   {
     id: "jellyfish",
     label: "Jellyfish",
+    background: "seabed",
     swatch: [232, 56, 182],
     icon: { angle: -90, phase: 0 }, // bell up, tentacles hanging
     scale: 1.35,
@@ -325,6 +328,7 @@ const ANIMALS = [
   {
     id: "dragonflies",
     label: "Dragonfly",
+    background: "pond",
     swatch: [50, 220, 120],
     icon: { angle: -90, phase: 0 }, // head up, wings spread
     radius: 13,
@@ -377,6 +381,7 @@ const ANIMALS = [
   {
     id: "frogs",
     label: "Frog",
+    background: "pond",
     swatch: [104, 184, 76],
     icon: { angle: -90, phase: 0.1 }, // head up, legs tucked in
     radius: 11,
@@ -433,6 +438,7 @@ const ANIMALS = [
   {
     id: "cranes",
     label: "Crane",
+    background: "pond",
     swatch: [214, 220, 238],
     icon: { angle: -90, phase: 1.4 }, // flying up, wings half spread (fully open hides the neck)
     scale: 1.15,
@@ -485,6 +491,7 @@ const ANIMALS = [
   {
     id: "crabs",
     label: "Crab",
+    background: "seabed",
     swatch: [204, 82, 52],
     icon: { angle: -90, phase: 0, state: { open: 0.8 } }, // claws up and open
     scale: 1.2,
@@ -545,6 +552,7 @@ const ANIMALS = [
   {
     id: "turtles",
     label: "Turtle",
+    background: "seabed",
     swatch: [196, 140, 64],
     icon: { angle: -90, phase: 0.3 }, // head up, front flippers spread
     scale: 1.25,
@@ -606,6 +614,7 @@ const ANIMALS = [
   {
     id: "fireflies",
     label: "Firefly",
+    background: "forest",
     swatch: [222, 240, 96],
     icon: { angle: -90, phase: 0, state: { glow: 0.7, flap: 0.7 } }, // lit up, wings open
     radius: 7,
@@ -658,6 +667,7 @@ const ANIMALS = [
   {
     id: "dragons",
     label: "Dragon",
+    background: "forest",
     swatch: [214, 66, 48],
     icon: { angle: -90, phase: 0, state: { iconFire: 1, iconTail: 0.45 } }, // wings spread, a little flame, short tail
     radius: 21,
@@ -815,6 +825,7 @@ const ANIMALS = [
   {
     id: "schools",
     label: "Fish school",
+    background: "seabed",
     swatch: [90, 190, 255],
     icon: { angle: 0, phase: 2.2, sway: 0.6 }, // a little fish swimming right
     radius: 13, // the koi's shape, drawn small
@@ -913,7 +924,7 @@ const DEFAULTS = {
   reach: 220,
   scare: 1,
   tune: defaultTune(),
-  backgrounds: {}, // animal id → background id; animals without an entry have none
+  backgrounds: {}, // animal id → background id picked by the user; the others have their own (see ANIMALS)
   stocks: DEFAULT_STOCKS, // [{ symbol, name }], the stocks of the Widgets menu (see widgets.js)
   widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
   widgetPos: {}, // widget id → { x, y } for the widgets moved by hand (see widgets.js)
@@ -1453,7 +1464,8 @@ function underwater() {
 /* ---------- backgrounds ---------- */
 
 // A background is painted once on the same cell grid as the animals and
-// copied under them every frame. Each animal remembers its own background.
+// copied under them every frame. Each animal comes with one, and remembers
+// the one picked instead.
 // The forest is the only live one: dragon fire burns its trees down to ash.
 
 function mulberry32(a) {
@@ -1875,7 +1887,7 @@ let scene = null; // the background on screen, or null for the plain dark one
 const sceneCache = {}; // one painted scene per background, so burnt trees stay burnt
 const bgGlyphs = []; // i, j, r, g, b, alpha, char
 
-const backgroundFor = (animalId) => settings.backgrounds[animalId] || "none";
+const backgroundFor = (animalId) => settings.backgrounds[animalId] || ANIMAL_BY_ID[animalId].background;
 
 // keep only known animals and backgrounds, in a stable key order
 function orderBackgrounds(raw) {
@@ -1883,7 +1895,7 @@ function orderBackgrounds(raw) {
   if (!raw || typeof raw !== "object") return out;
   for (const A of ANIMALS) {
     const b = raw[A.id];
-    if (typeof b === "string" && b !== "none" && BACKGROUND_BY_ID[b]) out[A.id] = b;
+    if (typeof b === "string" && BACKGROUND_BY_ID[b]) out[A.id] = b;
   }
   return out;
 }
