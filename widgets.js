@@ -9,7 +9,8 @@
    ========================================================================= */
 
 const STOCK_ORIGINS = ["https://query1.finance.yahoo.com/*"];
-const WEATHER_ORIGINS = ["https://api.open-meteo.com/*", "https://geocoding-api.open-meteo.com/*"];
+// what the weather needs: the sites, and the user's consent to send a location
+const WEATHER_ACCESS = { origins: ["https://api.open-meteo.com/*", "https://geocoding-api.open-meteo.com/*"], data_collection: ["locationInfo"] };
 const NOTES_KEY = "asciiNewtab.notes"; // storage.local, so notes survive clearing history
 const WIDGET_CACHE_KEY = "asciiNewtab.widgetCache"; // last quotes and forecast, so a new tab shows them at once
 const WIDGET_PREFS_KEY = "asciiNewtab.widgetPrefs"; // chart range of each stock
@@ -74,23 +75,24 @@ async function getJSON(url) {
   }
 }
 
-// has Firefox let the extension reach these sites?
-async function hasOrigins(origins) {
+// has the user allowed all of this?
+async function hasPermissions(request) {
+  if (!ext || !ext.permissions) return true; // page opened outside the extension: just try
   try {
-    return await ext.permissions.contains({ origins });
+    return await ext.permissions.contains(request);
   } catch {
-    return true; // no permissions API (page opened outside the extension): just try
+    return false;
   }
 }
 
 // Must run straight from a click or a submit, before any await: Firefox only
-// shows the permission prompt for a user action.
+// shows the permission prompt for a user action. A request that fails is a no.
 function askPermissions(request) {
+  if (!ext || !ext.permissions) return Promise.resolve(true); // page opened outside the extension
   try {
-    const p = ext && ext.permissions && ext.permissions.request(request);
-    return p ? p.catch(() => true) : Promise.resolve(true); // a Firefox without this kind of permission
+    return ext.permissions.request(request).catch(() => false);
   } catch {
-    return Promise.resolve(true);
+    return Promise.resolve(false);
   }
 }
 
@@ -100,7 +102,7 @@ function openGrantPage() {
   else window.open(url, "_blank");
 }
 
-// once access is given in the other tab, reload the widgets here
+// once access is given, here or in another tab, reload the widgets
 if (globalThis.browser && browser.permissions && browser.permissions.onAdded) {
   browser.permissions.onAdded.addListener(() => {
     for (const m of mountedWidgets.values()) if (m.wake) m.wake();
@@ -532,7 +534,7 @@ function mountStock(W) {
     }
     const fresh = cached && Date.now() - cached.at < (marketOpen(cached.data) ? 55e3 : 9 * 60e3);
     if ((fresh && !force) || loading) return schedule();
-    if (!(await hasOrigins(STOCK_ORIGINS))) {
+    if (!(await hasPermissions({ origins: STOCK_ORIGINS }))) {
       showNote("Firefox needs your OK to fetch stock prices.", { label: "Allow", run: allow });
       return render();
     }
@@ -651,7 +653,7 @@ function mountWeather(W) {
     const query = input.value.trim();
     if (!query) return;
     // the city goes to Open-Meteo, so Firefox asks before any location leaves the browser
-    const consent = askPermissions({ origins: WEATHER_ORIGINS, data_collection: ["locationInfo"] });
+    const consent = askPermissions(WEATHER_ACCESS);
     consent.then(async (ok) => {
       if (!ok) return showNote("The forecast needs your OK to send the city to Open-Meteo.");
       showNote("Looking up…");
@@ -736,9 +738,11 @@ function mountWeather(W) {
     if (cached) data = cached.data;
     render();
     if (cached && !force && Date.now() - cached.at < 14 * 60e3) return schedule();
-    if (!(await hasOrigins(WEATHER_ORIGINS))) {
-      showNote("Firefox needs your OK to fetch the forecast.");
-      note.append(" ", h("button", { type: "button", class: "w-link", text: "Allow", onclick: openGrantPage }));
+    // the city can come from another device through Firefox Sync, so the
+    // consent given there has to be asked for here too
+    if (!(await hasPermissions(WEATHER_ACCESS))) {
+      showNote("The forecast needs your OK to send the city's position to Open-Meteo.");
+      note.append(" ", h("button", { type: "button", class: "w-link", text: "Allow", onclick: () => askPermissions(WEATHER_ACCESS) })); // a yes wakes the widgets (see onAdded)
       return render();
     }
     try {
