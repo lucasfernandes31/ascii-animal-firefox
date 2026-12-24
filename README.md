@@ -111,7 +111,11 @@ To save more, in **Tweaks**: turn off *Foreground blur*, lower *Density*, or rai
 
 Tick them in the Widgets column of the menu. They stack up from the bottom left
 corner, then on the right, then under the search bar, and never cover it: a widget
-with no room left is hidden. They all hide when the window is small (under 700 px
+with no room left is hidden.
+
+Drag a widget to put it anywhere in the window: hold any part of it that isn't a
+button, a field or the chart. The others make room for it, and it stays there in the
+next tabs. Double-click its top row to put it back with the others. They all hide when the window is small (under 700 px
 wide or 460 px high).
 
 | Widget | What it shows |

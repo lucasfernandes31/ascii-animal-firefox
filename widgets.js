@@ -1019,7 +1019,22 @@ function toggleWidget(id) {
   saveSettings();
 }
 
+// Positions are parts (0 to 1) of the free space in the window, so a widget put
+// against an edge stays there in a window or on a screen of another size.
+function cleanWidgetPos(raw) {
+  const pos = {};
+  if (!raw || typeof raw !== "object") return pos;
+  const part = (v) => typeof v === "number" && v >= 0 && v <= 1;
+  for (const { id } of WIDGETS) {
+    const p = raw[id];
+    if (p && part(p.x) && part(p.y)) pos[id] = { x: p.x, y: p.y };
+  }
+  return pos;
+}
+
 let widgetRoot = null;
+let drag = null; // the widget being moved: { id, el, … }
+let topWidget = 0; // z-index of the last widget moved
 const mountedWidgets = new Map(); // id → { el, wake, sleep, sync, redraw, shrink, destroy }
 // place the widgets again when one of them, or the row of top sites, changes size
 const sizeWatch = new ResizeObserver(() => layoutWidgets());
@@ -1031,6 +1046,7 @@ function syncWidgets() {
   const want = settings.widgets;
   for (const [id, m] of mountedWidgets) {
     if (want.includes(id)) continue;
+    if (drag && drag.id === id) drag = null;
     m.destroy();
     sizeWatch.unobserve(m.el);
     m.el.remove();
@@ -1047,6 +1063,7 @@ function syncWidgets() {
     try {
       const made = W.mount(W);
       mountedWidgets.set(W.id, made);
+      makeDraggable(W.id, made.el);
       widgetRoot.insertBefore(made.el, next ? mountedWidgets.get(next.id).el : null);
       sizeWatch.observe(made.el);
       if (made.redraw) made.redraw(); // now that it has its real width
@@ -1074,18 +1091,44 @@ function widgetColumns() {
   const tall = window.innerHeight - WIDGET_EDGE - 56; // under the top bar
   const short = window.innerHeight - WIDGET_EDGE * 2 - Math.max(comp.bottom, nav.height ? nav.bottom : 0);
   const columns = [];
-  for (const side of ["left", "right"]) for (let n = 0; n < beside; n++) columns.push({ side, x: WIDGET_EDGE + n * step, room: tall, stack: [] });
-  for (let n = beside; n < beside + below; n++) columns.push({ side: "left", x: WIDGET_EDGE + n * step, room: short, stack: [] });
+  for (const side of ["left", "right"]) for (let n = 0; n < beside; n++) columns.push({ side, x: WIDGET_EDGE + n * step, bottom: WIDGET_EDGE, room: tall, stack: [] });
+  for (let n = beside; n < beside + below; n++) columns.push({ side: "left", x: WIDGET_EDGE + n * step, bottom: WIDGET_EDGE, room: short, stack: [] });
   return columns;
 }
 
-// each widget goes into the first column with room for it, and hides if there is none
+// Cut the columns around a widget placed by hand, so the others don't go under it.
+// Each column covers the height from `bottom` to `bottom + room`.
+function splitColumns(columns, box) {
+  const under = window.innerHeight - box.bottom - WIDGET_GAP; // top of the space below it
+  const over = window.innerHeight - box.top + WIDGET_GAP; // bottom of the space above it
+  return columns.flatMap((c) => {
+    const left = c.side === "left" ? c.x : window.innerWidth - c.x - WIDGET_WIDTH;
+    const top = c.bottom + c.room;
+    if (box.right <= left || box.left >= left + WIDGET_WIDTH || over <= c.bottom || under >= top) return [c];
+    return [
+      { ...c, room: under - c.bottom, stack: [] },
+      { ...c, bottom: over, room: top - over, stack: [] },
+    ].filter((part) => part.room > 0);
+  });
+}
+
+// Widgets moved by hand go where they were put. Each of the others goes into the
+// first column with room for it, and hides if there is none.
 function layoutWidgets() {
-  if (!widgetRoot) return;
-  const columns = widgetColumns();
+  if (!widgetRoot || drag) return; // dropping the widget lays them out
+  let columns = widgetColumns();
+  for (const [id, { el }] of mountedWidgets) {
+    const p = settings.widgetPos[id];
+    if (!p) continue;
+    const left = Math.round(p.x * Math.max(0, window.innerWidth - el.offsetWidth));
+    const top = Math.round(p.y * Math.max(0, window.innerHeight - el.offsetHeight));
+    el.classList.remove("no-room");
+    placeAt(el, left, top);
+    columns = splitColumns(columns, { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight });
+  }
   for (const { id } of WIDGETS) {
     const m = mountedWidgets.get(id);
-    if (!m) continue;
+    if (!m || settings.widgetPos[id]) continue;
     const find = () => columns.find((c) => c.room >= m.el.offsetHeight);
     let col = find();
     if (!col && m.shrink) {
@@ -1099,14 +1142,75 @@ function layoutWidgets() {
   }
   // columns are stacked up from the bottom, the first widget on top
   for (const c of columns) {
-    let bottom = WIDGET_EDGE;
+    let bottom = c.bottom;
     for (const el of c.stack.reverse()) {
       el.style.left = c.side === "left" ? `${c.x}px` : "";
       el.style.right = c.side === "right" ? `${c.x}px` : "";
+      el.style.top = "";
       el.style.bottom = `${bottom}px`;
       bottom += el.offsetHeight + WIDGET_GAP;
     }
   }
+}
+
+function placeAt(el, left, top) {
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  el.style.right = el.style.bottom = "";
+}
+
+// Drag a widget by any part that isn't a control. A double click on its top row
+// puts it back in the columns.
+function makeDraggable(id, el) {
+  const head = el.querySelector(".w-head");
+  const isControl = (target) => target.closest("button, input, textarea, a, .w-chart");
+  head.title = "Drag to move, double-click to put back";
+
+  el.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 || !ev.isPrimary || isControl(ev.target)) return;
+    const r = el.getBoundingClientRect();
+    drag = { id, el, moved: false, x: ev.clientX, y: ev.clientY, left: r.left, top: r.top };
+    el.setPointerCapture(ev.pointerId);
+  });
+  el.addEventListener("pointermove", (ev) => {
+    if (!drag || drag.el !== el) return;
+    const dx = ev.clientX - drag.x;
+    const dy = ev.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 4) return; // a click, so far
+      drag.moved = true;
+      el.classList.add("dragging");
+      el.style.zIndex = ++topWidget;
+    }
+    placeAt(el, clamp(drag.left + dx, 0, Math.max(0, window.innerWidth - el.offsetWidth)), clamp(drag.top + dy, 0, Math.max(0, window.innerHeight - el.offsetHeight)));
+  });
+
+  // also runs after pointerup; a cancelled drag puts the widget back
+  const end = (dropped) => {
+    if (!drag || drag.el !== el) return;
+    const { moved } = drag;
+    drag = null;
+    el.classList.remove("dragging");
+    if (moved && dropped) {
+      const part = (v, free) => (free > 0 ? clamp(v / free, 0, 1) : 0);
+      const x = part(el.offsetLeft, window.innerWidth - el.offsetWidth);
+      const y = part(el.offsetTop, window.innerHeight - el.offsetHeight);
+      settings.widgetPos = cleanWidgetPos({ ...settings.widgetPos, [id]: { x, y } });
+      saveSettings();
+    }
+    layoutWidgets();
+  };
+  el.addEventListener("pointerup", () => end(true));
+  el.addEventListener("lostpointercapture", () => end(false));
+
+  el.addEventListener("dblclick", (ev) => {
+    const target = document.elementFromPoint(ev.clientX, ev.clientY); // the captured pointer makes ev.target the whole widget
+    if (!head.contains(target) || isControl(target) || !settings.widgetPos[id]) return;
+    const { [id]: _, ...others } = settings.widgetPos;
+    settings.widgetPos = others;
+    saveSettings();
+    layoutWidgets();
+  });
 }
 
 function setupWidgets() {

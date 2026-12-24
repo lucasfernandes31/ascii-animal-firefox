@@ -915,6 +915,7 @@ const DEFAULTS = {
   tune: defaultTune(),
   backgrounds: {}, // animal id → background id; animals without an entry have none
   widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
+  widgetPos: {}, // widget id → { x, y } for the widgets moved by hand (see widgets.js)
   weatherPlace: null, // { name, country, lat, lon } for the weather widget
 };
 
@@ -960,6 +961,7 @@ function sanitizeSettings(raw) {
   s.name = s.name.slice(0, 40);
   s.backgrounds = orderBackgrounds(raw.backgrounds);
   s.widgets = orderWidgets(raw.widgets);
+  s.widgetPos = cleanWidgetPos(raw.widgetPos);
   s.weatherPlace = cleanPlace(raw.weatherPlace);
   if (!ANIMAL_BY_ID[s.animal]) s.animal = DEFAULTS.animal;
 
@@ -3373,7 +3375,7 @@ function buildTweaks() {
     if (ev.detail === 0) toggle.focus();
   });
   $("tweaksReset").addEventListener("click", () => {
-    const keep = { name: settings.name, animal: settings.animal, random: settings.random, backgrounds: settings.backgrounds, widgets: settings.widgets, weatherPlace: settings.weatherPlace };
+    const keep = { name: settings.name, animal: settings.animal, random: settings.random, backgrounds: settings.backgrounds, widgets: settings.widgets, widgetPos: settings.widgetPos, weatherPlace: settings.weatherPlace };
     settings = { ...structuredClone(DEFAULTS), ...keep };
     saveSettings();
     resize();
