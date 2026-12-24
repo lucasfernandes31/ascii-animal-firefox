@@ -1103,6 +1103,11 @@ button {
   border-radius: 3px;
 }
 
+/* a black icon turned white; the hues, if any, stay the same */
+.dark-icon {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .shortcut span {
   overflow: hidden;
   text-overflow: ellipsis;

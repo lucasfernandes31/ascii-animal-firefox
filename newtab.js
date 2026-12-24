@@ -3907,6 +3907,47 @@ const FALLBACK_FAVICON =
       "</svg>",
   );
 
+// Some sites have a black icon, made for a light page: it would vanish on the dark
+// lists. Those with hardly any light pixel are shown in light tones (.dark-icon).
+const darkIcons = new Map(); // favicon -> is it dark
+
+function isDarkIcon(img) {
+  const size = 16;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  let seen = 0;
+  let light = 0;
+  try {
+    g.drawImage(img, 0, 0, size, size);
+    const { data } = g.getImageData(0, 0, size, size);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 60) continue; // see-through
+      seen++;
+      if (Math.max(data[i], data[i + 1], data[i + 2]) > 96) light++;
+    }
+  } catch {
+    return false; // can't be read: shown as it is
+  }
+  return seen > 0 && light / seen < 0.12;
+}
+
+function siteIcon(favicon) {
+  const img = document.createElement("img");
+  img.alt = "";
+  if (favicon) {
+    const paint = () => img.classList.toggle("dark-icon", darkIcons.get(favicon));
+    if (darkIcons.has(favicon)) paint();
+    else
+      img.addEventListener("load", () => {
+        darkIcons.set(favicon, isDarkIcon(img));
+        paint();
+      });
+  }
+  img.src = favicon || FALLBACK_FAVICON;
+  return img;
+}
+
 // lower-case letters and digits only, accents dropped: "Wikipédia" → "wikipedia"
 const fold = (s) =>
   s
@@ -3989,10 +4030,7 @@ async function renderShortcuts() {
     a.className = "shortcut";
     a.href = site.url;
     a.title = site.title || site.url;
-    const img = document.createElement("img");
-    img.src = site.favicon || FALLBACK_FAVICON;
-    img.alt = "";
-    a.append(img);
+    a.append(siteIcon(site.favicon));
     const span = document.createElement("span");
     span.textContent = siteName(site);
     a.append(span);

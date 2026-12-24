@@ -192,7 +192,7 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Chrome | Firefox |
 | --- | --- |
 | `chrome.*` API | `browser.*` API (promise based) |
-| Favicons from the internal `/_favicon/` URL and the `favicon` permission | Favicons from `topSites.get({ includeFavicon: true })`; a globe for sites without one |
+| Favicons from the internal `/_favicon/` URL and the `favicon` permission | Favicons from `topSites.get({ includeFavicon: true })`; a globe for sites without one, and black icons turned white to stand out |
 | Settings synced with the Google account | Settings synced with the Firefox account (`storage.sync`) |
 | Sliders styled with `::-webkit-slider-*` | Sliders styled with `::-moz-range-*` |
 | Frosted glass search bar on two lines, shortcuts inside it | Classic opaque search bar on one line, shortcuts below it |

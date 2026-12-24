@@ -312,8 +312,7 @@ function setupComposer() {
   function drawRow(row, n) {
     const li = h("li", { role: "option", id: `suggest-${n}`, class: "suggest-row", title: row.kind === "site" ? row.url : null });
     if (row.kind === "site") {
-      const img = h("img", { src: row.icon || FALLBACK_FAVICON, alt: "" });
-      li.append(img, h("span", { class: "suggest-text", text: row.title }), h("span", { class: "suggest-note", text: row.note === row.title ? "" : row.note }));
+      li.append(siteIcon(row.icon), h("span", { class: "suggest-text", text: row.title }), h("span", { class: "suggest-note", text: row.note === row.title ? "" : row.note }));
       if (row.marked) li.append(h("span", { class: "suggest-mark", title: "Bookmark", text: "★" }));
     } else {
       // what the suggestion adds to the text stands out
