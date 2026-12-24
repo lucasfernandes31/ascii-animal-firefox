@@ -1044,6 +1044,7 @@ const DEFAULTS = {
   name: "",
   clock24: false,
   shortcuts: true,
+  suggest: true, // suggestions under the search bar (see search.js)
   density: 1,
   speed: 1,
   size: 1,
@@ -3853,6 +3854,7 @@ function looksLikeUrl(text) {
   if (/\s/.test(text)) return false;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return true;
   if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text)) return true;
+  if (/^[^/]*@/.test(text)) return false; // an e-mail address: searched for, not opened
   const m = /^[^\s/:]+\.([a-z]{2,})(:\d+)?(\/.*)?$/i.exec(text);
   if (!m) return false;
   // with a port, a path or "www.", it is an address
@@ -3894,31 +3896,6 @@ const SITE_ENDINGS = new Set(
     "arpa home internal lan local localdomain localhost onion test"
   ).split(" "),
 );
-
-function setupComposer() {
-  const form = $("composer");
-  const input = $("query");
-  const send = $("send");
-  input.addEventListener("input", () => {
-    send.disabled = input.value.trim() === "";
-  });
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    if (looksLikeUrl(text)) {
-      const local = /^(localhost|127\.|\d{1,3}(\.\d{1,3}){3})/i.test(text);
-      window.location.href = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `${local ? "http" : "https"}://${text}`;
-    } else {
-      const fallback = () => {
-        window.location.href = `https://www.google.com/search?q=${encodeURIComponent(text)}`;
-      };
-      // the user's default search engine, as set in Firefox
-      if (ext && ext.search && ext.search.query) ext.search.query({ text, disposition: "CURRENT_TAB" }).catch(fallback);
-      else fallback();
-    }
-  });
-}
 
 // Firefox hands favicons over as data: URLs from topSites.get(); a site with no
 // stored favicon gets a plain globe, like Chrome's default favicon.
@@ -4377,6 +4354,10 @@ const CONTROLS = [
   { key: "name", label: "Your name", type: "text", placeholder: "Shown in the greeting" },
   { key: "clock24", label: "24-hour clock", type: "switch" },
   { key: "shortcuts", label: "Show top sites", type: "switch" },
+  { section: "Search bar" },
+  { key: "suggest", label: "Suggestions while typing", type: "switch" },
+  { key: "suggestPages", label: "From history and bookmarks", type: "access", kind: "pages" },
+  { key: "suggestWords", label: "From your search engine", type: "access", kind: "words" },
   { section: "New tab" },
   { key: "random", label: "Random animal each new tab", type: "switch" },
   { section: "Interaction" },
@@ -4429,7 +4410,8 @@ function buildTweaks() {
       continue;
     }
     const row = document.createElement("div");
-    row.className = "control" + (c.type === "switch" ? " switch" : "");
+    if (c.type === "access" && !(ext && ext.permissions)) continue; // page opened outside the extension
+    row.className = "control" + (c.type === "switch" || c.type === "access" ? " switch" : "");
     const id = `tw-${c.key}`;
     const label = document.createElement("label");
     label.htmlFor = id;
@@ -4462,6 +4444,16 @@ function buildTweaks() {
         setValue(c, !getValue(c));
         paintSwitch(c);
       });
+      row.append(b);
+      controlEls[c.key] = { c, input: b };
+    } else if (c.type === "access") {
+      // a permission given to the extension, not a setting: Firefox asks before turning it on
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = id;
+      b.className = "toggle";
+      b.setAttribute("role", "switch");
+      b.addEventListener("click", () => switchAccess(c.kind).then(() => paintAccess(c)));
       row.append(b);
       controlEls[c.key] = { c, input: b };
     } else {
@@ -4518,11 +4510,18 @@ function paintSwitch(c) {
   controlEls[c.key].input.setAttribute("aria-checked", String(!!getValue(c)));
 }
 
+function paintAccess(c) {
+  const b = controlEls[c.key].input;
+  b.setAttribute("aria-checked", String(suggestAccess[c.kind].on()));
+  b.disabled = !suggestAccess[c.kind].access(); // a search engine without suggestions
+}
+
 function syncTweaks() {
   for (const key in controlEls) {
     const { c, input } = controlEls[key];
     if (c.type === "range") paintRange(c);
     else if (c.type === "switch") paintSwitch(c);
+    else if (c.type === "access") refreshAccess(true).then(() => paintAccess(c));
     else if (document.activeElement !== input) input.value = getValue(c);
   }
 }
@@ -4649,7 +4648,7 @@ async function boot() {
     if (isTyping(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === "/") {
       ev.preventDefault();
-      $("query").focus();
+      searchBar.open();
       return;
     }
     const n = animalKey(ev);

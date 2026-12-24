@@ -60,12 +60,16 @@
           <circle cx="10.5" cy="10.5" r="6.5" />
           <path d="m15.5 15.5 5 5" />
         </svg>
-        <input id="query" name="q" type="text" placeholder="Search or type a URL" aria-label="Search or type a URL" spellcheck="false" />
+        <input id="query" name="q" type="text" placeholder="Search or type a URL" aria-label="Search or type a URL" role="combobox" aria-expanded="false" aria-controls="suggestList" aria-autocomplete="both" spellcheck="false" />
         <button type="submit" class="send" id="send" aria-label="Search" disabled>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
         </button>
+        <div class="suggest" id="suggest" hidden>
+          <ul class="suggest-list" id="suggestList" role="listbox" aria-label="Suggestions"></ul>
+          <div class="suggest-more" id="suggestMore" hidden></div>
+        </div>
       </form>
 
       <nav class="shortcuts" id="shortcuts" aria-label="Top sites"></nav>
@@ -89,6 +93,7 @@
     </aside>
 
     <script src="widgets.js"></script>
+    <script src="search.js"></script>
     <script src="newtab.js"></script>
   </body>
 </html>

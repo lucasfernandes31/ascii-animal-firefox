@@ -37,8 +37,11 @@ Firefox 140 or later is required.
   close to a school and it follows the cursor, circling round it; click to scatter
   it.
 - **Widgets** around the search bar: stock quotes, weather, calendar and notes.
-- A classic search bar, and your most visited sites shown by their name
-  ("Gmail", "YouTube") rather than their address.
+- A classic search bar with **suggestions**: it completes the address of the sites you
+  often visit ("you" → youtube.com), and lists matching sites, pages from your history
+  and bookmarks, past searches, and what your search engine suggests.
+- Your most visited sites shown by their name ("Gmail", "YouTube") rather than their
+  address.
 
 | Butterflies on the flowers of the meadow | Dragons over the forest |
 | --- | --- |
@@ -95,6 +98,7 @@ the changes. The setting lives in *Settings > Home > New tabs*.
 | `1` to `9`, `0`, `-`, `=` | Switch animal (`0` is dragons, `-` is fish schools, `=` is parrots). On other keyboard layouts, the same places on the number row, without Shift: `&` to `à`, then `)` and `=` on a French one |
 | `/` | Focus the search bar |
 | `Enter` | Search with Firefox's default engine, or open the typed address (add a `/` to open an unusual one) |
+| `Down`, `Up` in the search bar | Pick a suggestion. `Esc` closes the list and brings back what you typed |
 | `Esc` | Close the menu or the Tweaks panel |
 | `Down` on the menu button, then `Up`, `Down`, `Home`, `End`, `Enter` | Pick from the menu with the keyboard; `Left` and `Right` move between the columns (animals, backgrounds, widgets) |
 
@@ -104,9 +108,18 @@ don't flee: clicking one makes it breathe fire.
 As in Chrome, Firefox puts the cursor in the address bar when a tab opens: press
 `/` or click the page's search bar to type there.
 
+Click the search bar to see the sites you visit most, or start typing. An address is
+completed as you type; press `Backspace` to search for the word instead, or pick the
+search just below. `Ctrl`+click or a middle click on a suggestion opens it in a new tab.
+
+At first the bar only knows your most visited sites. The list offers two more sources,
+**History and bookmarks** and your search engine's suggestions (Google, Bing, DuckDuckGo,
+Ecosia or Qwant, whichever is Firefox's default): click one and Firefox asks you to
+confirm. Both can be turned on and off in the Tweaks.
+
 The **Tweaks** button (top right) sets your name for the greeting, the clock format,
-the top sites row, a random animal on each tab, and for each animal its density,
-speed, direction, size, sway, trails and blur.
+the top sites row, the suggestions, a random animal on each tab, and for each animal its
+density, speed, direction, size, sway, trails and blur.
 
 ## Performance
 
@@ -165,13 +178,14 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Sliders styled with `::-webkit-slider-*` | Sliders styled with `::-moz-range-*` |
 | Frosted glass search bar on two lines, shortcuts inside it | Classic opaque search bar on one line, shortcuts below it |
 | 7 animals | 12: sea turtles (`8`), fireflies (`9`), dragons (`0`), fish schools (`-`) and parrots (`=`) added |
+| Search bar without suggestions | Suggestions and completed addresses, from the top sites, the history and bookmarks, and the default search engine |
 | Shortcuts: the page title if 22 characters or less, otherwise the address (`mail.google.com`) | The site name taken from the title ("Gmail", "YouTube"), without counters or email addresses |
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
 | Plain background | Backgrounds to choose from (forest, tropical forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
-| None | Manifest: `gecko` id and data collection declaration (none, except the weather city, with consent), required by addons.mozilla.org |
+| None | Manifest: `gecko` id and data collection declaration (none, except the weather city and the search suggestions, with consent), required by addons.mozilla.org |
 
 The "most visited sites" are those Firefox considers visited often enough: on a
 new profile the row stays empty at first.
@@ -179,7 +193,13 @@ new profile the row stays empty at first.
 ## Privacy
 
 No tracking: fonts and code ship with the extension. Settings are stored by
-Firefox, and the browsing history is only used locally to show the shortcuts.
+Firefox, and the browsing history is only used locally, to show the shortcuts and the
+suggestions.
+
+The search bar sends nothing while you type, unless you allow the suggestions of your
+search engine. It then sends that engine what you type, once you pause, without cookies.
+Addresses, e-mails and long texts are never sent that way, and in a private window
+nothing is sent while you type.
 
 Widgets only make requests when they are turned on, or when you search for a stock:
 
