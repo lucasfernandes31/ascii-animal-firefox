@@ -9,7 +9,7 @@ bar: butterflies, koi, jellyfish, dragonflies, frogs, cranes, crabs, and five
 animals added in this version: sea turtles, fireflies, dragons, schools of fish and
 parrots.
 
-![Butterflies around the search bar](docs/screenshots/butterflies.jpg)
+![Parrots around the search bar, in the tropical forest](docs/screenshots/parrots.jpg)
 
 Firefox 140 or later is required.
 
@@ -40,11 +40,17 @@ Firefox 140 or later is required.
 - A classic search bar, and your most visited sites shown by their name
   ("Gmail", "YouTube") rather than their address.
 
-| Dragons over the forest | Dragons under the sea |
+| Butterflies on the flowers of the meadow | Dragons over the forest |
 | --- | --- |
-| ![Dragon fire burning the forest](docs/screenshots/dragons-forest.jpg) | ![Dragons blowing bubbles on the seabed](docs/screenshots/dragons-seabed.jpg) |
+| ![Butterflies flying and feeding among the flowers](docs/screenshots/butterflies.jpg) | ![Two dragons breathing fire over the trees](docs/screenshots/dragons-forest.jpg) |
 
-![Schools of small fish](docs/screenshots/fish-schools.jpg)
+| Crabs on the beach | Cranes in the sky |
+| --- | --- |
+| ![Crabs on the sand while a wave comes in](docs/screenshots/crabs-beach.jpg) | ![Cranes flying among the clouds](docs/screenshots/cranes-sky.jpg) |
+
+| Dragons in the starry night | Schools of fish on the seabed |
+| --- | --- |
+| ![A dragon breathing fire near the moon](docs/screenshots/dragons-night.jpg) | ![Schools of small fish of different colours](docs/screenshots/fish-schools.jpg) |
 
 | The burger menu | Widgets over the pond |
 | --- | --- |
