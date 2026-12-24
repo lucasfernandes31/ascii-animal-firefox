@@ -84,7 +84,8 @@ not publish anything:
    requires two-factor authentication there: turn it on first in the account's settings.
 2. Choose **Submit a New Add-on**, then **On your own**: the extension is signed but
    does not appear in the public catalogue.
-3. Upload a zip of this folder (`manifest.json` must be at the root of the zip).
+3. Upload the zip made by `web-ext build` (the command is in
+   [docs/amo-listing.md](docs/amo-listing.md)).
 4. Wait for the automatic checks, then download the signed `.xpi` file. They can take up
    to 24 hours, or longer if Mozilla picks the version for a manual review.
 5. Drag it into a Firefox window, or go to `about:addons`, gear icon,
