@@ -872,24 +872,38 @@ function mountCalendar(W) {
 /* ---------- notes ---------- */
 
 function mountNotes(W) {
-  let saveTimer = 0;
+  let saveTimer = 0; // not 0: what is typed here isn't saved yet
   let savedTimer = 0;
   const saved = h("span", { class: "w-faint w-saved" });
   const area = h("textarea", { class: "w-notes", maxlength: "4000", placeholder: "Jot something down…", "aria-label": "Notes", spellcheck: "true" });
+  area.readOnly = true; // until the saved text is in: typing before that would replace it
   const el = h("article", { class: "widget widget-notes", "data-widget": W.id, "aria-label": "Notes" }, h("header", { class: "w-head" }, h("span", { class: "w-title", text: "Notes" }), saved), area);
 
   const local = ext && ext.storage && ext.storage.local;
 
+  // Show the text saved by another tab, even in a focused field: a tab left in
+  // the background keeps its focus, and would later save its old text over the
+  // new one. Only what is being typed here comes first.
+  function show(v) {
+    if (saveTimer || v === area.value) return;
+    const { selectionStart, selectionEnd } = area;
+    area.value = v;
+    area.setSelectionRange(selectionStart, selectionEnd);
+  }
+
   async function load() {
     try {
       const v = local ? (await local.get(NOTES_KEY))[NOTES_KEY] : localStorage.getItem(NOTES_KEY);
-      if (typeof v === "string" && document.activeElement !== area) area.value = v;
+      if (typeof v === "string") show(v);
     } catch {
       /* nothing saved yet */
     }
+    area.readOnly = false;
   }
 
   function save() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
     const v = area.value.slice(0, 4000);
     try {
       if (local) local.set({ [NOTES_KEY]: v }).catch(() => {});
@@ -906,16 +920,15 @@ function mountNotes(W) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 400);
   });
-  area.addEventListener("blur", () => {
-    if (!saveTimer) return;
-    clearTimeout(saveTimer);
-    saveTimer = 0;
-    save();
-  });
+  // save at once what is waiting: the tab may be closed next
+  const flush = () => {
+    if (saveTimer) save();
+  };
+  area.addEventListener("blur", flush);
 
   // the same notes in every open tab
   const onChange = (changes, area_) => {
-    if (area_ === "local" && changes[NOTES_KEY] && document.activeElement !== area) area.value = changes[NOTES_KEY].newValue || "";
+    if (area_ === "local" && changes[NOTES_KEY]) show(changes[NOTES_KEY].newValue || "");
   };
   if (local && ext.storage.onChanged) ext.storage.onChanged.addListener(onChange);
 
@@ -923,8 +936,9 @@ function mountNotes(W) {
   return {
     el,
     wake: load,
+    sleep: flush,
     destroy: () => {
-      clearTimeout(saveTimer);
+      flush();
       if (local && ext.storage.onChanged) ext.storage.onChanged.removeListener(onChange);
     },
   };
