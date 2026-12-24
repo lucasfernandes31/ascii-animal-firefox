@@ -25,7 +25,7 @@ Firefox 140 or later is required.
 - **Fish schools**: small fish of different colours swim in schools. Move the mouse
   close to a school and it follows the cursor, circling round it; click to scatter
   it.
-- **Widgets** in the bottom left corner: stock quotes, weather, calendar and notes.
+- **Widgets** around the search bar: stock quotes, weather, calendar and notes.
 - A classic search bar, and your most visited sites shown by their name
   ("Gmail", "YouTube") rather than their address.
 
@@ -109,8 +109,9 @@ To save more, in **Tweaks**: turn off *Foreground blur*, lower *Density*, or rai
 
 ## Widgets
 
-Tick them in the Widgets column of the menu. They stack in the bottom left corner
-(on a second column if needed) and hide when the window is small (under 700 px
+Tick them in the Widgets column of the menu. They stack up from the bottom left
+corner, then on the right, then under the search bar, and never cover it: a widget
+with no room left is hidden. They all hide when the window is small (under 700 px
 wide or 460 px high).
 
 | Widget | What it shows |
@@ -126,8 +127,8 @@ refresh every minute while the market is open, every 10 minutes otherwise, and o
 while the tab is visible. Weather comes from Open-Meteo and refreshes every
 15 minutes.
 
-The first time, the stock and weather widgets ask for permission to reach those
-sites: an **Allow** button opens a small page where Firefox asks you to confirm.
+If Firefox doesn't let the extension reach those sites yet, the stock and weather
+widgets show an **Allow** button, and Firefox asks you to confirm.
 
 ## Differences from the Chrome version
 
@@ -161,7 +162,8 @@ Widgets only make requests when they are turned on:
   price. Only the fund's ticker is sent, without cookies.
 - Weather sends the chosen city to Open-Meteo, then its coordinates to get the
   forecast. Firefox asks for your consent before the first request, since this is
-  location data.
+  location data. It asks on each device, even when the city comes from another one
+  through Firefox Sync.
 - Calendar and Notes make no requests. Notes stay in the browser
   (`storage.local`).
 

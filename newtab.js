@@ -914,7 +914,7 @@ const DEFAULTS = {
   scare: 1,
   tune: defaultTune(),
   backgrounds: {}, // animal id → background id; animals without an entry have none
-  widgets: [], // ids of the widgets shown in the bottom left corner (see widgets.js)
+  widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
   weatherPlace: null, // { name, country, lat, lon } for the weather widget
 };
 

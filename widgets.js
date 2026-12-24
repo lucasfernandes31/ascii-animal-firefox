@@ -1,7 +1,7 @@
 "use strict";
 
 /* =========================================================================
-   Widgets: small cards in the bottom left corner, turned on in the menu
+   Widgets: small cards around the search bar, turned on in the menu
 
    This file loads before newtab.js. Its functions use newtab.js helpers
    ($, ext, settings, saveSettings, iconCanvas, clamp…) only once the page
@@ -949,6 +949,7 @@ function mountNotes(W) {
     el,
     wake: load,
     sleep: flush,
+    shrink: () => (area.style.height = ""), // undo a manual resize
     destroy: () => {
       flush();
       if (local && ext.storage.onChanged) ext.storage.onChanged.removeListener(onChange);
@@ -956,7 +957,7 @@ function mountNotes(W) {
   };
 }
 
-/* ---------- the list, and the corner they live in ---------- */
+/* ---------- the list, and where they go on the page ---------- */
 
 const WIDGETS = [
   { id: "dcam", label: "DCAM.PA", title: "Amundi PEA Monde (MSCI World)", symbol: "DCAM.PA", mount: mountStock, pixel: chartIcon(UP) },
@@ -986,7 +987,9 @@ function toggleWidget(id) {
 }
 
 let widgetRoot = null;
-const mountedWidgets = new Map(); // id → { el, wake, sleep, sync, redraw, destroy }
+const mountedWidgets = new Map(); // id → { el, wake, sleep, sync, redraw, shrink, destroy }
+// place the widgets again when one of them, or the row of top sites, changes size
+const sizeWatch = new ResizeObserver(() => layoutWidgets());
 
 // show the widgets that are on, in list order, without moving the others
 // (moving a node would take the focus away from a note being typed)
@@ -996,6 +999,7 @@ function syncWidgets() {
   for (const [id, m] of mountedWidgets) {
     if (want.includes(id)) continue;
     m.destroy();
+    sizeWatch.unobserve(m.el);
     m.el.remove();
     mountedWidgets.delete(id);
   }
@@ -1011,6 +1015,7 @@ function syncWidgets() {
       const made = W.mount(W);
       mountedWidgets.set(W.id, made);
       widgetRoot.insertBefore(made.el, next ? mountedWidgets.get(next.id).el : null);
+      sizeWatch.observe(made.el);
       if (made.redraw) made.redraw(); // now that it has its real width
     } catch (err) {
       console.error(`The ${W.id} widget failed`, err); // the rest of the page works without it
@@ -1019,20 +1024,61 @@ function syncWidgets() {
   layoutWidgets();
 }
 
-// keep the stack below the search bar when the window is narrow enough for
-// the two to meet; past that height, widgets go into a second column
-function layoutWidgets() {
-  if (!widgetRoot) return;
+const WIDGET_WIDTH = 236; // as in newtab.css
+const WIDGET_GAP = 8;
+const WIDGET_EDGE = 14; // from the edges of the window
+
+// The columns where widgets can go without covering the search bar or the top
+// sites, in the order they fill up: full-height ones on the left, then on the
+// right, then short ones underneath. `x` is the distance from `side`.
+function widgetColumns() {
   const comp = $("composer").getBoundingClientRect();
   const nav = $("shortcuts").getBoundingClientRect();
-  const reach = 14 + 236 + 12;
-  const below = Math.max(comp.bottom, nav.height ? nav.bottom : 0) + 14;
-  const top = comp.left < reach ? below : 56;
-  widgetRoot.style.maxHeight = `${Math.max(140, window.innerHeight - 14 - top)}px`;
+  const step = WIDGET_WIDTH + WIDGET_GAP;
+  const fit = (width) => Math.max(0, Math.floor((width + WIDGET_GAP) / step));
+  const beside = fit(comp.left - 12 - WIDGET_EDGE); // the same on both sides: the search bar is centred
+  const below = fit(window.innerWidth - 2 * WIDGET_EDGE - 2 * beside * step);
+  const tall = window.innerHeight - WIDGET_EDGE - 56; // under the top bar
+  const short = window.innerHeight - WIDGET_EDGE * 2 - Math.max(comp.bottom, nav.height ? nav.bottom : 0);
+  const columns = [];
+  for (const side of ["left", "right"]) for (let n = 0; n < beside; n++) columns.push({ side, x: WIDGET_EDGE + n * step, room: tall, stack: [] });
+  for (let n = beside; n < beside + below; n++) columns.push({ side: "left", x: WIDGET_EDGE + n * step, room: short, stack: [] });
+  return columns;
+}
+
+// each widget goes into the first column with room for it, and hides if there is none
+function layoutWidgets() {
+  if (!widgetRoot) return;
+  const columns = widgetColumns();
+  for (const { id } of WIDGETS) {
+    const m = mountedWidgets.get(id);
+    if (!m) continue;
+    const find = () => columns.find((c) => c.room >= m.el.offsetHeight);
+    let col = find();
+    if (!col && m.shrink) {
+      m.shrink();
+      col = find();
+    }
+    m.el.classList.toggle("no-room", !col);
+    if (!col) continue;
+    col.stack.push(m.el);
+    col.room -= m.el.offsetHeight + WIDGET_GAP;
+  }
+  // columns are stacked up from the bottom, the first widget on top
+  for (const c of columns) {
+    let bottom = WIDGET_EDGE;
+    for (const el of c.stack.reverse()) {
+      el.style.left = c.side === "left" ? `${c.x}px` : "";
+      el.style.right = c.side === "right" ? `${c.x}px` : "";
+      el.style.bottom = `${bottom}px`;
+      bottom += el.offsetHeight + WIDGET_GAP;
+    }
+  }
 }
 
 function setupWidgets() {
   widgetRoot = $("widgets");
+  sizeWatch.observe($("shortcuts"));
   document.addEventListener("visibilitychange", () => {
     for (const m of mountedWidgets.values()) {
       if (document.hidden) {
