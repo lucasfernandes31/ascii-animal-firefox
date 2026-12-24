@@ -16,10 +16,11 @@ Firefox 140 or later is required.
 ## Features
 
 - **12 animals**, picked from the burger menu (top left) or with the keyboard.
-- **Backgrounds** for each animal: forest, meadow, night glade, pond, seabed,
-  beach, sky or starry night. Clouds drift across the sky, waves roll up the beach,
-  mist and glowing mushrooms fill the glade, and stars shoot through the night. Each
-  animal comes with the one that suits it (dragons over the forest, cranes and parrots
+- **Backgrounds** for each animal: forest, tropical forest, meadow, night glade, pond,
+  seabed, beach, sky or starry night. Clouds drift across the sky, waves break on the
+  beach and leave foam and dark wet sand behind, a waterfall runs in the tropical
+  forest, mist and glowing mushrooms fill the glade, and stars shoot through the
+  night. Each animal comes with the one that suits it (dragons over the forest, cranes
   in the sky…) and remembers the one you pick instead, or none.
 - **Dragons** breathe fire when you click them, and now and then snort a few sparks.
   Over the forest, the fire sets the tree below alight, sometimes a few neighbours
@@ -29,6 +30,8 @@ Firefox 140 or later is required.
   closing and opening, uncoil their proboscis to drink, and leave dusted with pollen.
   As real ones do, they mostly go on to a flower of the same kind, and pollinate it: it
   loses its petals, makes seeds, and a new flower grows nearby.
+- **Parrots** fly between the branches of the tropical forest, and sit on them for a
+  while.
 - **Koi** come and eat when you click the water.
 - **Fish schools**: small fish of different colours swim in schools. Move the mouse
   close to a school and it follows the cursor, circling round it; click to scatter
@@ -160,7 +163,7 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
-| Plain background | Backgrounds to choose from (forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
+| Plain background | Backgrounds to choose from (forest, tropical forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
 | None | Manifest: `gecko` id and data collection declaration (none, except the weather city, with consent), required by addons.mozilla.org |
 

@@ -146,6 +146,72 @@ function dragonSkin(u, v, c, e, k) {
   return hit(n > 0.7 ? P.dark : c < 1 ? P.back : P.body, 1, 0, k * (0.9 + 0.2 * n));
 }
 
+// Parrots, from the side: u points forward and v down.
+const PARROT_FEET = 5; // from the middle of a sitting parrot to its feet
+
+// the head around (0, 0): a round skull, bare white skin around the eye, and the big hooked beak
+function parrotHead(x, y, e) {
+  const P = e.pal;
+  if (ell(x, y, 4.1, 1.9, 0.85, 1.6) < 1) return hit(mix(P.beak, [30, 26, 28], 0.6)); // the hook
+  if (x > 1.7 && ell(x, y, 2.1, 0.3, 2.6, 2.1) < 1) return y > 1.3 ? hit([36, 32, 36]) : hit(P.beak, 1, 0.1, y < -0.6 ? 1.05 : 0.95);
+  if (Math.hypot(x - 0.8, y + 0.4) < 0.62) return hit(e.blink ? [150, 140, 134] : [14, 12, 16]);
+  if (ell(x, y, 1.1, 0.2, 1.6, 1.75) < 1) return hit(P.face);
+  if (ell(x, y, 0, 0, 2.8, 2.6) < 1) return hit(P.body, 1, 0.1, y < -1 ? 1.08 : 0.95);
+  return false;
+}
+
+// `t` goes from the shoulder (0) to the tip (1) of a wing, `q` from its front to its back edge
+function parrotFeather(P, t, q, k) {
+  if (t > 0.56 || q > 0.8) return hit(P.flight, 1, 0.1, k * (((t * 9 + q * 5) | 0) & 1 ? 0.84 : 1.05));
+  return hit(t > 0.34 ? P.band : P.body, 1, 0.1, k);
+}
+
+function parrotWing(u, v, e, at, k) {
+  // the wing tip goes up and down; half way it points at us, and looks short
+  const lift = e.wing;
+  const tip = lift < 0 ? -5 - 9 * -lift : 5 + 5.5 * lift;
+  const t = (v - at[1]) / tip;
+  if (t < 0 || t > 1) return false;
+  const back = 2.6 + 2.6 * Math.abs(lift);
+  const front = at[0] + 3.4 - back * t * t - 2.2 * sq(t) * t;
+  const rear = at[0] - 3.6 - back * 1.25 * t + (t > 0.7 ? sq((t - 0.7) * 3.3) * 3.6 : 0);
+  if (u >= front || u <= rear) return false;
+  const q = (front - u) / (front - rear);
+  if (q > 0.88 && ((t * 11) | 0) & 1) return false; // the ends of the feathers
+  return parrotFeather(e.pal, t, q, k);
+}
+
+function parrotTail(u, v, P, len, r0) {
+  // (0, 0) is where it starts, u runs along it
+  if (u < 0 || u > len) return false;
+  const w = lerp(r0, 0.4, u / len);
+  if (Math.abs(v) > w) return false;
+  return hit(v > w * 0.25 ? P.under : P.tail, 1, 0, 1 - 0.15 * (u / len));
+}
+
+function parrotFlying(u, v, e) {
+  const P = e.pal;
+  if (parrotWing(u, v, e, [1.6, -0.6], 1)) return true;
+  if (parrotHead(u - 7.4, v + 0.9, e)) return true;
+  const d = ell(u, v, 1.4, 0.2, 6.4, 2.7);
+  if (d < 1) return hit(v > 0.9 ? P.belly : P.body, 1, 0.1, 0.9 + 0.2 * vnoise(u * 0.8 + 9, v * 0.8 + 9, e.seed));
+  if (parrotTail(-u - 3.6, v - 0.9 - (-u - 3.6) * 0.07, P, 13, 1.7)) return true;
+  return parrotWing(u - 1.8, v, e, [1.6, -0.6], 0.6); // the far wing, in the shade
+}
+
+function parrotSitting(u, v, e) {
+  const P = e.pal;
+  if (parrotHead(u - 1.9, v + 6.6 - (e.nod || 0), e)) return true;
+  // along the body, which leans back: s goes down it, w towards the belly
+  const s = (v + 1.2) * 0.93 - u * 0.36;
+  const w = u * 0.93 + (v + 1.2) * 0.36;
+  const wing = ell(s, w, 1.4, -1.0, 6.2, 1.75);
+  if (wing < 1) return parrotFeather(P, clamp((s + 4.4) / 11, 0, 1), 0.4, w < -1.6 ? 0.85 : 1);
+  if (v > 3.4 && v < 5.2 && (Math.abs(u - 0.5) < 0.55 || Math.abs(u + 1.1) < 0.55)) return hit([96, 88, 84]); // feet
+  if (ell(s, w, 0, 0.2, 6, 2.9) < 1) return hit(w > 0.9 ? P.belly : P.body, 1, 0.1, 0.9 + 0.2 * vnoise(u * 0.8 + 9, v * 0.8 + 9, e.seed));
+  return parrotTail(s - 4.6, -(w + 0.5), P, 11 * (e.tail ?? 1) + 1, 1.5);
+}
+
 /* =========================================================================
    Animals
    Each sampler works in sprite units: +u points the way the animal faces,
@@ -896,35 +962,49 @@ const ANIMALS = [
   {
     id: "parrots",
     label: "Parrot",
-    background: "sky",
+    background: "jungle",
     swatch: [218, 48, 44],
-    icon: { angle: -90, phase: 0 }, // flying up, wings spread
-    radius: 14,
-    count: 8,
+    icon: { angle: 0, phase: 0, state: { perch: 1, tail: 0.25, flip: 1 } }, // sitting, with a short tail
+    scale: 1.1,
+    radius: 19,
+    count: 7,
+    bokehCount: 1,
     speed: 7,
-    turn: 1.1,
-    phaseRate: 8,
+    turn: 1.3,
+    phaseRate: 7.5,
     mode: "flow",
+    profile: true, // drawn from the side: it never flies on its back
+    roosts: true, // sits on the branches of the tropical forest
     hint: "Tap to ruffle the parrots' feathers",
-    direction: 70,
-    spread: 0.3,
-    trail: { chars: "'`,", color: [230, 170, 90], life: 1.0, at: [[-12, 0]] },
+    direction: 90,
+    spread: 0.25,
+    trail: { chars: "'`,", color: [230, 170, 90], life: 1.0, at: [[-15, 2]] },
     // macaws: `body` also covers the shoulders, then come a band and the long feathers
     variants: [
-      { body: [218, 48, 44], band: [246, 196, 56], flight: [44, 104, 214], tail: [196, 40, 44], tailEdge: [52, 96, 200], face: [236, 228, 214] },
-      { body: [40, 128, 222], band: [34, 100, 190], flight: [26, 66, 150], tail: [44, 124, 214], tailEdge: [246, 190, 56], face: [246, 200, 64] },
-      { body: [74, 176, 72], band: [222, 62, 52], flight: [36, 108, 196], tail: [206, 66, 54], tailEdge: [60, 130, 200], face: [228, 224, 206] },
+      { body: [218, 48, 44], belly: [186, 36, 38], band: [246, 196, 56], flight: [44, 104, 214], tail: [206, 42, 44], under: [52, 96, 200], face: [240, 234, 224], beak: [232, 220, 196] },
+      { body: [36, 124, 222], belly: [246, 184, 48], band: [40, 150, 200], flight: [28, 70, 170], tail: [44, 124, 214], under: [240, 180, 50], face: [238, 236, 226], beak: [58, 54, 60] },
+      { body: [74, 176, 72], belly: [104, 194, 84], band: [226, 62, 52], flight: [36, 108, 206], tail: [212, 66, 54], under: [60, 130, 210], face: [236, 226, 208], beak: [226, 190, 112] },
     ],
+    init(e, opts) {
+      if (!opts.bokeh) e.z = lerp(0.4, 1, e.z);
+      e.flip = 1;
+      e.mirror = Math.random() < 0.5; // half of them fly the other way
+      if (e.mirror) e.heading = e.target = Math.PI - e.heading;
+    },
     prep(e, sway, t) {
-      // a few quick wing beats, then a glide with the wings held open
-      const beat = 0.5 + 0.5 * Math.cos(e.phase);
-      const glide = e.scared > 0 ? 0 : clamp(Math.sin(t * 0.8 + e.seed) * 3 - 0.6, 0, 1);
-      e.f = lerp(0.3 + 0.7 * beat, 0.96, glide);
-      e.span = 2.5 + 8 * e.f;
-      e.speedMod = 1 + 0.15 * (1 - glide);
+      const c = Math.cos(e.heading);
+      if (!e.perch && Math.abs(c) > 0.15) e.flip = c > 0 ? 1 : -1;
+      // a few wing beats, then a glide with the wings held a little up
+      const glide = e.scared > 0 ? 0 : clamp(Math.sin(t * 0.8 + e.seed) * 3 - 1.2, 0, 1);
+      const beat = Math.sin(e.phase);
+      e.wing = lerp(Math.sign(beat) * Math.pow(Math.abs(beat), 0.6), -0.6, glide);
+      // sitting, it looks around, nods and blinks
+      const look = vnoise(t * 0.9, e.seed, 3);
+      e.nod = look > 0.62 ? 0.9 * Math.sin(t * 7) : 0;
+      e.blink = (t * 0.35 + e.seed * 0.37) % 1 < 0.05;
     },
     wobble(e, t) {
-      return 0.35 * Math.sin(t * 0.7 + e.seed * 3);
+      return 0.25 * Math.sin(t * 0.7 + e.seed * 3);
     },
     onScare(e) {
       // a few feathers come loose and float off
@@ -936,30 +1016,7 @@ const ANIMALS = [
       }
     },
     sample(u, v, e) {
-      const av = Math.abs(v);
-      const P = e.pal;
-      if (u > 8 && u < 10 && av < 0.8 * (10.4 - u) / 2.4) return hit(u > 9 ? [40, 38, 42] : [222, 208, 180]);
-      if (ell(u, v, 6.8, 0, 1.9, 1.5) < 1) return u > 6.7 && av > 0.65 ? hit(P.face) : hit(P.body, 1, 0.1);
-      if (ell(u, v, 2.0, 0, 4.4, 1.75) < 1) return hit(P.body, 1, 0.12, 0.88 + 0.24 * vnoise(u * 0.9 + 4, v * 0.9, e.seed));
-      // the long tail: a pair of streamers in the middle, blue at the sides
-      if (u < -1.2 && u > -13) {
-        const s = (-1.2 - u) / 11.8;
-        const hw = lerp(1.6, 0.35, s);
-        if (av < hw) return hit(av > hw * 0.6 && s < 0.7 ? P.tailEdge : P.tail, 1, 0, 1 - 0.2 * s);
-      }
-      if (av >= 1.2 && av < 1.2 + e.span) {
-        const w = av - 1.2;
-        const s = w / e.span;
-        const uf = 4.4 + 0.9 * s - 3.8 * s * s * s;
-        const ub = -0.6 - 1.9 * s + 3.4 * s * s * s;
-        if (u >= uf || u <= ub) return false;
-        const q = (uf - u) / (uf - ub);
-        if (q > 0.86 && ((w * 1.2) | 0) & 1) return false; // gaps between the feathers
-        const shade = 0.72 + 0.28 * e.f;
-        if (s > 0.8 || q > 0.62) return hit(P.flight, 1, 0.1, shade * (1.05 - 0.2 * q));
-        return hit(q > 0.42 ? P.band : P.body, 1, 0.12, shade);
-      }
-      return false;
+      return e.perch ? parrotSitting(u, v * e.flip, e) : parrotFlying(u, v * e.flip, e);
     },
   },
 ];
@@ -1277,6 +1334,14 @@ function scaleFor(e) {
   return settings.size * (e.A.scale || 1) * lerp(far, 1.12, e.z) * (e.bokeh ? 1.7 : 1) * (e.alt === undefined ? 1 : lerp(0.8, 1, e.alt)); // smaller when it comes down
 }
 
+// Where the front of the drawing points. Animals drawn from the side only tilt a
+// little: `flip` turns them to face left (see their sampler).
+function spriteAngle(e) {
+  if (!e.A.profile) return e.heading + (e.A.facing || 0);
+  const level = e.flip < 0 ? Math.PI : 0;
+  return e.perch ? level : level + clamp(angleDiff(e.heading, level), -0.35, 0.35);
+}
+
 function makeEntity(A, opts = {}) {
   const tune = settings.tune[A.id];
   const dirRad = ((tune.direction - 90) * Math.PI) / 180;
@@ -1402,7 +1467,7 @@ function tap(x, y) {
 // Is the tap point on the animal's drawn shape, or within `slack` pixels of it?
 function touchesSprite(e, x, y, slack = Math.max(3 * R.cell, tapReach() * 0.2)) {
   const k = scaleFor(e);
-  const ang = e.heading + (e.A.facing || 0);
+  const ang = spriteAngle(e);
   const cs = Math.cos(ang) / k;
   const sn = Math.sin(ang) / k;
   for (let ring = 0; ring <= 2; ring++) {
@@ -1443,7 +1508,7 @@ const SMOKE = [124, 112, 104];
 // launch a particle from sprite point (u, v), heading the way the animal faces
 function spawnFlame(e, kind, u, v, o) {
   const k = scaleFor(e);
-  const ang = e.heading + (e.A.facing || 0);
+  const ang = spriteAngle(e);
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   const dir = ang + (Math.random() + Math.random() - 1) * o.spread;
@@ -2263,11 +2328,11 @@ function withLayers(base, cols, rows, layers, rest) {
 function paintSky(cols, rows, seed) {
   const base = new Uint32Array(cols * rows);
   for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) base[j * cols + i] = packRGB(mix([18, 38, 70], [30, 58, 94], vnoise(i * 0.03, j * 0.05, seed) * 0.8 + hash2(i, j, seed) * 0.2));
+    for (let i = 0; i < cols; i++) base[j * cols + i] = packRGB(mix([14, 43, 98], [29, 76, 140], vnoise(i * 0.03, j * 0.05, seed) * 0.8 + hash2(i, j, seed) * 0.2));
   }
   return withLayers(base, cols, rows, [
-    cloudLayer(cols, rows, seed + 10, { size: 30, flat: 1.9, from: 0.5, to: 0.72, alpha: 120, speed: 0.8, dark: [52, 74, 108], light: [82, 106, 140] }),
-    cloudLayer(cols, rows, seed + 20, { size: 38, flat: 1.7, from: 0.53, to: 0.62, alpha: 235, speed: 2.2, dark: [62, 78, 108], light: [128, 144, 168] }),
+    cloudLayer(cols, rows, seed + 10, { size: 30, flat: 1.9, from: 0.5, to: 0.72, alpha: 120, speed: 0.8, dark: [42, 80, 136], light: [84, 122, 172] }),
+    cloudLayer(cols, rows, seed + 20, { size: 38, flat: 1.7, from: 0.545, to: 0.645, alpha: 228, speed: 2.2, dark: [72, 104, 154], light: [150, 172, 204] }),
   ]);
 }
 
@@ -2430,45 +2495,44 @@ function glowCaps(sc, buf) {
 
 /* beach */
 
-const SURF = 8; // how far a wave runs up the sand, in cells
+const SURF = 17; // how far the strongest waves run up the sand, in cells
+const WAVE_TIME = 7.5; // seconds between two waves
+const WAVE_GAP = 25; // cells between them out at sea
+const DRY_TIME = 13; // seconds for wet sand to dry
+const FOAM_TIME = 4.5; // seconds for the foam left on the sand to pop
 
 function paintBeach(cols, rows, seed) {
   const rnd = mulberry32(seed);
   const n = cols * rows;
   const base = new Uint32Array(n);
-  // where the sea ends, for each column
+  // where the sea ends between two waves, for each column
   const shore = new Float32Array(cols);
-  for (let i = 0; i < cols; i++) shore[i] = rows * 0.2 + (vnoise(i * 0.025, 1, seed) - 0.5) * rows * 0.16 + vnoise(i * 0.12, 5, seed) * 2.5;
+  for (let i = 0; i < cols; i++) shore[i] = rows * 0.17 + (vnoise(i * 0.025, 1, seed) - 0.5) * rows * 0.14 + vnoise(i * 0.12, 5, seed) * 2;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
-      let c = mix([50, 44, 33], [70, 61, 45], vnoise(i * 0.07, j * 0.07, seed + 1) * 0.6 + vnoise(i * 0.4, j * 0.4, seed + 2) * 0.4);
+      let c = mix([58, 50, 37], [80, 70, 51], vnoise(i * 0.07, j * 0.07, seed + 1) * 0.6 + vnoise(i * 0.4, j * 0.4, seed + 2) * 0.4);
       const s = Math.sin(j * 0.55 + i * 0.14 + vnoise(i * 0.05, j * 0.05, seed + 3) * 7); // ridges left by the wind
-      if (s > 0.7) c = mix(c, [86, 76, 56], 0.3);
-      if (hash2(i, j, seed + 4) > 0.97) c = mix(c, [104, 94, 74], 0.5);
-      // damp sand along the sea
-      c = mix(c, [32, 30, 27], 0.62 * clamp(1.25 - (j - shore[i] - SURF * 0.75) / 5, 0, 1));
+      if (s > 0.7 && j > shore[i] + SURF) c = mix(c, [96, 85, 63], 0.3);
+      if (hash2(i, j, seed + 4) > 0.97) c = mix(c, [112, 101, 79], 0.5);
       base[j * cols + i] = packRGB(c);
     }
   }
-  const dry = (x, y) => y > shore[clamp(x | 0, 0, cols - 1)] + SURF + 6;
-  // a couple of parasols, seen from above
-  for (const p of scatter(rnd, cols, rows, Math.max(1, Math.round(n / 7000)), 4.4, 5.6, 4, dry)) {
-    const col = p.seed % 2 ? [150, 62, 54] : [54, 98, 132];
-    eachCell(cols, rows, p.x + 2, p.y + 2, p.r, (i, j, idx, dx, dy) => {
-      if (Math.hypot(dx, dy) < p.r) base[idx] = mixPacked(base[idx], [10, 9, 10], 0.5);
-    });
-    eachCell(cols, rows, p.x, p.y, p.r, (i, j, idx, dx, dy) => {
-      const d = Math.hypot(dx, dy);
-      if (d >= p.r) return;
-      const panel = Math.floor(((Math.atan2(dy, dx) + p.rot + TAU) / TAU) * 8) & 1;
-      base[idx] = packRGB(d < 0.8 ? [170, 160, 140] : panel ? col : [158, 150, 136], 0.72 + 0.34 * clamp(0.5 - (dx + dy) / (2.6 * p.r), 0, 1));
-    });
-  }
-  // pebbles, shells and starfish
-  for (let k = Math.round(n / 170); k > 0; k--) {
+  const dry = (x, y) => y > shore[clamp(x | 0, 0, cols - 1)] + SURF + 4;
+  // pebbles and shells, many of them where the highest waves drop them
+  for (let k = Math.round(n / 120); k > 0; k--) {
     const i = (rnd() * cols) | 0;
-    const j = (rnd() * rows) | 0;
-    if (j > shore[i] + SURF) base[j * cols + i] = packRGB(rnd() < 0.5 ? [128, 114, 98] : [84, 80, 76], 0.75 + 0.35 * rnd());
+    const j = k % 3 ? (rnd() * rows) | 0 : Math.round(shore[i] + SURF + 2 + rnd() * rnd() * 7);
+    if (j > shore[i] + SURF && j < rows) base[j * cols + i] = packRGB(rnd() < 0.5 ? [136, 122, 104] : [88, 84, 80], 0.75 + 0.35 * rnd());
+  }
+  // strands of seaweed on that line
+  for (let k = Math.round(cols / 16); k > 0; k--) {
+    let x = rnd() * cols;
+    let y = shore[Math.min(cols - 1, x | 0)] + SURF + 2 + rnd() * 4;
+    for (let q = 4 + rnd() * 6; q > 0; q--) {
+      if (x >= 0 && y >= 0 && x < cols && y < rows) base[(y | 0) * cols + (x | 0)] = packRGB([44, 54, 32], 0.8 + 0.4 * rnd());
+      x += rnd() * 1.6 - 0.3;
+      y += rnd() * 1.6 - 0.8;
+    }
   }
   for (const st of scatter(rnd, cols, rows, Math.round(n / 1500), 1.6, 2.2, 3, dry)) {
     eachCell(cols, rows, st.x, st.y, st.r, (i, j, idx, dx, dy) => {
@@ -2477,46 +2541,329 @@ function paintBeach(cols, rows, seed) {
       if (d < st.r && arm * d < 0.55 * (1 - (d / st.r) * 0.6) + 0.2) base[idx] = packRGB([160, 84, 52], 0.9);
     });
   }
-  const swell = new Float32Array(n);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) swell[j * cols + i] = vnoise(i * 0.07, j * 0.07, seed + 5) * 7;
-  const sc = { base, shore, swell, width: cols, live: rollWaves };
-  // the sea at rest, for the menu icon
-  for (let i = 0; i < cols; i++) for (let j = 0; j < Math.min(rows, shore[i] + SURF * 0.6); j++) base[j * cols + i] = packRGB(j > shore[i] + SURF * 0.6 - 2 ? [120, 136, 138] : [18, 48, 62]);
-  return sc;
-}
-
-// waves run up the sand, leave a line of foam and slide back
-function rollWaves(sc, buf) {
-  const t = simTime;
-  const w = sc.width;
-  for (let i = 0; i < R.cols; i++) {
-    const lag = vnoise(i * 0.035, 3, 11) * 2.6;
-    const s = Math.sin(t * 0.6 - lag);
-    const line = sc.shore[i] + SURF * (0.5 + 0.38 * s + 0.12 * Math.sin(t * 1.7 + i * 0.11));
-    const last = Math.min(R.rows - 1, Math.floor(line));
-    for (let j = 0; j <= last; j++) {
-      const at = j * R.cols + i;
-      const deep = clamp((line - j) / 20, 0, 1);
-      let r = 38 - 27 * deep;
-      let g = 78 - 48 * deep;
-      let b = 88 - 40 * deep;
-      const crest = Math.sin(j * 0.62 - t * 1.1 + sc.swell[j * w + i]);
-      if (crest > 0.8) {
-        const k = (crest - 0.8) * 1.6;
-        r = lerp(r, 92, k);
-        g = lerp(g, 128, k);
-        b = lerp(b, 138, k);
-      }
-      // foam at the edge, thicker while the wave comes in
-      const foam = clamp(1 - (line - j) / (Math.cos(t * 0.6 - lag) > 0 ? 3.2 : 1.8), 0, 1) * (0.55 + 0.45 * hash2(i, j, (t * 3) | 0));
-      buf[at] = 0xff000000 | (lerp(b, 172, foam * 0.8) << 16) | (lerp(g, 168, foam * 0.8) << 8) | lerp(r, 156, foam * 0.8);
+  // how wet each cell is, and how much foam lies on it: the waves keep them up to date
+  const wet = new Float32Array(n);
+  const foam = new Float32Array(n);
+  const icon = base.slice();
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const past = j - shore[i];
+      if (past < SURF * 0.8) wet[j * cols + i] = 0.9 - 0.7 * clamp(past / (SURF * 0.8), 0, 1);
+      // the menu shows the beach between two waves
+      if (past < 0) icon[j * cols + i] = packRGB([22, 62, 78]);
+      else if (past < 4) icon[j * cols + i] = packRGB([150, 164, 166]);
+      else if (past < 16) icon[j * cols + i] = packRGB([44, 39, 32]);
     }
   }
+  return { base, icon, shore, wet, foam, seed, width: cols, waveAt: simTime, live: rollWaves };
+}
+
+// The waves come in one after the other. Out at sea each one is a swell that steepens
+// and breaks near the shore; then its water runs up the sand, slows down, and slides
+// back, leaving foam that pops and dark wet sand that dries little by little.
+function rollWaves(sc, buf) {
+  const t = simTime;
+  const dt = clamp(t - sc.waveAt, 0, 0.3);
+  sc.waveAt = t;
+  const w = sc.width;
+  const drying = dt / DRY_TIME;
+  const popping = dt / FOAM_TIME;
+  const tick = (t * 6) | 0;
+  for (let i = 0; i < R.cols; i++) {
+    const shore = sc.shore[i];
+    const beat = t / WAVE_TIME - vnoise(i * 0.018, 3, sc.seed) * 0.5 + 100; // it doesn't reach the whole beach at once
+    const wave = Math.floor(beat);
+    const q = beat - wave;
+    // each wave has its own strength, and an uneven front
+    const force = 0.35 + 0.65 * clamp(0.65 * hash2(wave, 7, sc.seed) + 0.6 * vnoise(i * 0.045, wave * 3.7, sc.seed + 9), 0, 1);
+    const rising = q < 0.3;
+    const x = rising ? 1 - q / 0.3 : (q - 0.3) / 0.7;
+    const run = rising ? 1 - x * x : 1 - x * x * (3 - 2 * x);
+    const line = shore + SURF * force * run + 0.6 * Math.sin(i * 0.5 + wave) * run;
+    const end = Math.min(R.rows - 1, Math.ceil(shore + SURF + 2));
+    for (let j = 0; j <= end; j++) {
+      const at = j * R.cols + i;
+      const idx = j * w + i;
+      if (j > line) {
+        // the sand: darker while wet, with a sheen just after the water has left
+        const wet = (sc.wet[idx] = Math.max(0, sc.wet[idx] - drying));
+        const left = (sc.foam[idx] = Math.max(0, sc.foam[idx] - popping));
+        if (wet > 0) buf[at] = mixPacked(buf[at], [27, 24, 21], 0.78 * Math.min(1, wet * 1.5));
+        if (wet > 0.82) buf[at] = mixPacked(buf[at], [84, 100, 110], (wet - 0.82) * 1.9);
+        if (left > 0 && hash2(i, j, wave) < left * 0.75) buf[at] = mixPacked(buf[at], [196, 204, 202], 0.25 + 0.55 * left);
+        continue;
+      }
+      const depth = line - j; // from the edge of the water
+      sc.wet[idx] = 1;
+      // foam stays where the edge passes; most of it at the highest point
+      sc.foam[idx] = depth < 1.6 ? (run > 0.93 ? 1 : 0.6 * hash2(i >> 1, j >> 1, wave)) : 0;
+
+      let r;
+      let g;
+      let b;
+      let white = 0;
+      if (j < shore) {
+        // the sea, clearer over the shallows
+        const deep = clamp((shore - j) / 26, 0, 1);
+        r = 34 - 24 * deep;
+        g = 86 - 50 * deep;
+        b = 100 - 42 * deep;
+        for (let m = 0; m < 3; m++) {
+          // behind each crest the water slopes down gently, in front it is steep and dark
+          const off = j - (shore - WAVE_GAP * (m + 1 - q)) - 1.6 * Math.sin(i * 0.09 + (wave + m) * 2.1);
+          const near = clamp(1 - (m + 1 - q) * 0.75, 0, 1); // 1 when it breaks
+          if (off > 0 && off < 3) {
+            const k = 0.5 * (1 - off / 3) * (0.4 + 0.6 * near);
+            r -= r * k;
+            g -= g * k;
+            b -= b * k;
+          } else if (off <= 0 && off > -6) {
+            const k = (1 + off / 6) * (0.22 + 0.4 * near);
+            r = lerp(r, 96, k);
+            g = lerp(g, 158, k);
+            b = lerp(b, 168, k);
+            if (near > 0.45 && off > -1 - 5 * near) white = Math.max(white, near * (1 + off / 7) * (0.55 + 0.6 * vnoise(i * 0.4, off * 0.5 + wave * 9, tick >> 1)));
+          }
+        }
+      } else {
+        // a sheet of water over the sand, thinner towards its edge and as it slides back
+        const thick = clamp(depth / 9, 0, 1) * (0.45 + 0.55 * run) * 0.75 + 0.2;
+        const p = mixPacked(buf[at], [27, 24, 21], 0.7);
+        r = lerp(p & 255, 40, thick);
+        g = lerp((p >>> 8) & 255, 98, thick);
+        b = lerp((p >>> 16) & 255, 110, thick);
+      }
+      // a rim of foam, then a lace of it that stretches and thins out with the water
+      const rim = clamp(1 - depth / (rising ? 3.4 : 1.7), 0, 1);
+      if (rim > 0) white = Math.max(white, rim * (0.7 + 0.45 * hash2(i, j, tick)));
+      if (depth < 15 && q < 0.92) {
+        const lace = Math.abs(vnoise(i * 0.24, depth * 0.3 + wave * 11, sc.seed + 5) - 0.5) * 2;
+        const thread = clamp(1 - lace * (rising ? 3.2 : 5), 0, 1) * (1 - depth / 15) * (1 - q * 0.8);
+        white = Math.max(white, thread * 0.85);
+      }
+      if (white > 0) {
+        const k = Math.min(0.9, white);
+        r = lerp(r, 208, k);
+        g = lerp(g, 220, k);
+        b = lerp(b, 220, k);
+      }
+      buf[at] = 0xff000000 | (b << 16) | (g << 8) | r;
+    }
+  }
+}
+
+/* tropical forest, seen from the side: trunks and branches where parrots can perch */
+
+function paintJungle(cols, rows, seed) {
+  const rnd = mulberry32(seed);
+  const n = cols * rows;
+  const base = new Uint32Array(n);
+  const fall = new Uint8Array(n); // cells where the waterfall shows
+  const set = (x, y, c, k = 1) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    if (i < 0 || j < 0 || i >= cols || j >= rows) return;
+    base[j * cols + i] = packRGB(c, k);
+    fall[j * cols + i] = 0;
+  };
+  // the depths of the forest, hazy and lighter towards the top
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const m = vnoise(i * 0.06, j * 0.05, seed) * 0.6 + vnoise(i * 0.22, j * 0.2, seed + 1) * 0.4;
+      base[j * cols + i] = packRGB(mix(mix([9, 25, 22], [22, 52, 40], m), [58, 96, 80], 0.42 * clamp(1 - j / (rows * 0.75), 0, 1) * vnoise(i * 0.035, j * 0.02, seed + 2)));
+    }
+  }
+  // far trunks, almost lost in the haze
+  for (let x = rnd() * 9; x < cols; x += 7 + rnd() * 16) {
+    const w = 1 + rnd() * 2.4;
+    for (let j = 0; j < rows; j++) for (let q = 0; q < w; q++) set(x + q + Math.sin(j * 0.03 + x) * 1.5, j, [15, 35, 31], 0.85 + 0.3 * hash2(q, j >> 1, seed));
+  }
+  // a waterfall in a gap between the trees
+  const fx = cols * lerp(0.6, 0.72, rnd());
+  const fw = Math.max(3, Math.min(6, cols * 0.05));
+  for (let j = 0; j < rows; j++) {
+    const half = fw * (0.8 + 0.35 * (j / rows)) + vnoise(j * 0.12, 2, seed + 3) * 1.6;
+    for (let i = Math.max(0, Math.floor(fx - half - 2)); i <= Math.min(cols - 1, fx + half + 2); i++) {
+      const inside = Math.abs(i + 0.5 - fx) < half;
+      base[j * cols + i] = inside ? packRGB([64, 104, 112]) : packRGB([28, 38, 38], 0.8 + 0.4 * hash2(i, j, seed + 4));
+      fall[j * cols + i] = inside ? 1 : 0;
+    }
+  }
+
+  // a leaf from (x, y), bent down by its weight, with a pale vein
+  const leaf = (x, y, a, len, wide, col) => {
+    for (let q = 0; q <= len; q += 0.5) {
+      const s = q / len;
+      const bend = a + s * 0.7 * Math.cos(a);
+      x += Math.cos(bend) * 0.5;
+      y += Math.sin(bend) * 0.5;
+      const w = wide * Math.sin(Math.PI * Math.pow(s, 0.7)) + 0.3;
+      for (let p = -w; p <= w; p += 0.5) set(x - Math.sin(bend) * p, y + Math.cos(bend) * p, col, (Math.abs(p) < 0.4 ? 1.3 : p < 0 ? 1.06 : 0.82) * (1 - 0.2 * s));
+    }
+  };
+  // a palm frond: a curved rib with leaflets hanging on both sides
+  const frond = (x, y, a, len, col) => {
+    for (let q = 0; q <= len; q += 0.5) {
+      const s = q / len;
+      const bend = a + s * s * 1.5 * Math.sign(Math.cos(a) || 1);
+      x += Math.cos(bend) * 0.5;
+      y += Math.sin(bend) * 0.5;
+      if ((q * 2) % 3 < 1) {
+        for (const side of [-1, 1]) {
+          const la = bend + side * 1.05;
+          const ll = 5.5 * Math.sin(Math.PI * Math.min(1, s * 0.85 + 0.12));
+          for (let p = 0; p < ll; p += 0.6) set(x + Math.cos(la) * p, y + Math.sin(la) * p + p * p * 0.05, col, (side < 0 ? 1.08 : 0.82) * (1 - p / ll / 4));
+        }
+      }
+      set(x, y, col, 1.35);
+    }
+  };
+  const GREENS = [
+    [32, 84, 44],
+    [44, 98, 42],
+    [24, 74, 56],
+    [62, 104, 40],
+  ];
+  const green = () => GREENS[(rnd() * GREENS.length) | 0];
+  for (const c of scatter(rnd, cols, rows, Math.round(n / 420), 3, 6, 1.1, (x) => Math.abs(x - fx) > fw + 7)) {
+    for (let q = 0; q < 5; q++) leaf(c.x, c.y, c.rot + q * 1.26, c.r * 1.5, 1.5, mix(green(), [16, 40, 34], 0.62));
+  }
+
+  // big trees, and branches on both sides
+  const perches = [];
+  const spots = [];
+  for (let x = cols * lerp(0.03, 0.1, rnd()); x < cols; x += lerp(46, 64, rnd())) if (Math.abs(x - fx) > fw + 9) spots.push(x);
+  for (const tx of spots) {
+    const wide = lerp(2.4, 3.8, rnd());
+    const lean = lerp(-3, 3, rnd());
+    const trunkX = (y) => tx + lean * Math.sin((y / rows) * 2.4);
+    for (let y = 0; y < rows; y++) {
+      const w = wide * (1 + 0.25 * Math.pow(y / rows, 3));
+      for (let p = -w; p <= w; p += 0.8) {
+        const bark = vnoise((p + 20) * 0.9, y * 0.16, seed + (tx | 0));
+        set(trunkX(y) + p, y, bark > 0.66 ? [52, 74, 42] : [74, 57, 42], (0.62 + 0.4 * bark) * (p < 0 ? 1.05 : 0.78));
+      }
+    }
+    let side = rnd() < 0.5 ? -1 : 1;
+    for (let y = rows * lerp(0.16, 0.24, rnd()); y < rows * 0.95; y += lerp(13, 21, rnd())) {
+      side = -side;
+      const len = lerp(20, 34, rnd());
+      const rise = lerp(-0.16, 0.05, rnd());
+      let bx = trunkX(y) + side * wide * 0.6;
+      let by = y;
+      for (let q = 0; q < len; q += 0.5) {
+        const s = q / len;
+        bx += side * 0.5;
+        by += rise * 0.5 + 0.05 * Math.sin(q * 0.45 + tx);
+        const th = lerp(1.5, 0.6, s);
+        for (let p = -th; p <= th; p += 0.5) set(bx, by + p, [92, 70, 48], p < 0 ? 1.05 : 0.68);
+        if (q > 6 && q < len - 3 && q % 13 === 0) perches.push({ x: bx, y: by - th, guest: null });
+        // leaves and orchids hang below it, so a parrot on it stays in view
+        if (q > 3 && rnd() < 0.13) leaf(bx, by + th, side > 0 ? lerp(0.5, 1.3, rnd()) : lerp(1.85, 2.6, rnd()), lerp(4, 7, rnd()), lerp(0.8, 1.7, rnd()), green());
+        if (q > 5 && rnd() < 0.035) {
+          const col = [[206, 72, 116], [226, 122, 52], [196, 104, 208]][(rnd() * 3) | 0];
+          for (const [a, b] of [[0, 1], [1, 2], [-1, 2], [0, 3], [0, 2]]) set(bx + a, by + th + b, b === 2 && !a ? [240, 206, 96] : col, 0.85);
+        }
+      }
+      for (let q = 0; q < 4; q++) leaf(bx, by, (side > 0 ? 0 : Math.PI) + lerp(-0.7, 0.9, q / 3) * side, lerp(6, 9, rnd()), 1.7, green());
+      // a liana with small leaves
+      if (rnd() < 0.6) {
+        const lx = trunkX(y) + side * len * lerp(0.4, 0.8, rnd());
+        for (let q = 2, L = lerp(8, 24, rnd()); q < L; q++) {
+          set(lx + Math.sin(q * 0.25) * 1.1, by + q, [40, 76, 36]);
+          if (q % 3 === 0) set(lx + Math.sin(q * 0.25) * 1.1 + (q % 2 ? 1 : -1), by + q, [66, 118, 50]);
+        }
+      }
+    }
+  }
+  // palms reach in from the top, and big leaves grow at the bottom
+  for (let x = rnd() * 18; x < cols; x += lerp(26, 48, rnd())) {
+    if (Math.abs(x - fx) < fw + 6) continue;
+    for (let q = 0, m = 3 + ((rnd() * 2) | 0); q < m; q++) frond(x, -3, lerp(0.25, Math.PI - 0.25, (q + rnd() * 0.6) / m), lerp(15, 24, rnd()), green());
+  }
+  for (let x = 0; x < cols; x += lerp(7, 13, rnd())) {
+    for (let q = 0; q < 3; q++) leaf(x, rows + 1, -Math.PI / 2 + lerp(-0.9, 0.9, rnd()), lerp(8, 17, rnd()), lerp(1.8, 3.2, rnd()), green());
+  }
+  return withLayers(
+    base,
+    cols,
+    rows,
+    [cloudLayer(cols, rows, seed + 40, { size: 60, flat: 2.2, from: 0.5, to: 0.85, alpha: 58, speed: 0.7, dark: [84, 122, 108], light: [120, 158, 140] })],
+    { fall, perches, fallFrom: Math.max(0, Math.floor(fx - fw * 1.3 - 3)), fallTo: Math.min(cols - 1, Math.ceil(fx + fw * 1.3 + 3)), live: pourWater },
+  );
+}
+
+// streaks of water run down the waterfall
+function pourWater(sc, buf) {
+  const t = simTime;
+  for (let i = sc.fallFrom; i <= Math.min(sc.fallTo, R.cols - 1); i++) {
+    const speed = 17 + 8 * hash2(i, 1, 5);
+    for (let j = 0; j < R.rows; j++) {
+      if (!sc.fall[j * sc.width + i]) continue;
+      const s = vnoise(i * 0.9, (j - t * speed) * 0.16, 21);
+      const k = clamp((s - 0.35) * 1.9, 0, 1);
+      buf[j * R.cols + i] = packRGB(mix([44, 84, 96], [176, 206, 208], k * 0.85));
+    }
+  }
+}
+
+// A parrot flies to a branch now and then and sits there a while. Returns the pull
+// towards the branch, "sit" while it is on it, or null when it just flies.
+function roost(e, t, dt, k, scare) {
+  const V = e.visit;
+  const leave = (wait) => {
+    if (e.perch) e.heading = e.target = e.flip > 0 ? -0.35 : Math.PI + 0.35; // takes off upwards
+    e.visit = null;
+    e.perch = 0;
+    e.nextVisit = t + wait;
+  };
+  if (V && (V.scene !== scene || scare > 0 || (!V.sat && t - V.since > 18) || (V.sat && t > V.until))) leave(scare > 0 ? rand(4, 8) : rand(6, 18));
+  e.nextVisit ??= t + rand(0, 9);
+  if (!e.visit) {
+    if (t < e.nextVisit) return null;
+    e.nextVisit = t + rand(1, 3);
+    let best = null;
+    let cost = Infinity;
+    for (const p of (scene && scene.perches) || []) {
+      if (p.x < 7 || p.x > R.cols - 8 || p.y < 16 || p.y > R.rows - 8) continue;
+      const g = p.guest;
+      if (g && g !== e && !g.leaving && g.visit && g.visit.p === p) continue;
+      const d = Math.hypot(p.x - e.x / R.cell, p.y - e.y / R.cell);
+      const c = d * rand(0.6, 1.5);
+      if (d < 14 || d > 100 || c > cost) continue;
+      const over = document.elementFromPoint((p.x * R.cell) / R.dpr, ((p.y - 5) * R.cell) / R.dpr);
+      if (over && over !== document.body && over !== document.documentElement) continue; // behind a widget
+      best = p;
+      cost = c;
+    }
+    if (!best) return null;
+    e.visit = { p: best, scene, since: t, sat: 0, until: 0 };
+    best.guest = e;
+  }
+  const v = e.visit;
+  // its feet go on the branch
+  const dx = v.p.x - e.x / R.cell;
+  const dy = v.p.y - PARROT_FEET * k - e.y / R.cell;
+  const d = Math.hypot(dx, dy);
+  if (!v.sat) {
+    if (d > 1.6) return { x: dx / d, y: dy / d, boost: clamp(d / 9, 0.4, 1.7), turn: 3.2 };
+    v.sat = t;
+    v.until = t + rand(9, 22);
+    e.perch = 1;
+  }
+  e.x += dx * R.cell * Math.min(1, dt * 8);
+  e.y += dy * R.cell * Math.min(1, dt * 8);
+  e.vx = e.vy = 0;
+  e.sx = e.flip;
+  e.sy = 0;
+  e.boost = 0.7;
+  return "sit";
 }
 
 const BACKGROUNDS = [
   { id: "none", label: "No background" },
   { id: "forest", label: "Forest", paint: paintForest, iconSeed: 3 },
+  { id: "jungle", label: "Tropical", paint: paintJungle, iconSeed: 12, iconStep: 4 },
   { id: "meadow", label: "Meadow", paint: paintMeadow, iconSeed: 5 },
   { id: "glade", label: "Night glade", paint: paintGlade, iconSeed: 8, iconStep: 2 },
   { id: "pond", label: "Pond", paint: paintPond, iconSeed: 2 },
@@ -2667,7 +3014,8 @@ function step(dt) {
   for (const e of all) {
     const A = e.A;
     const tune = settings.tune[A.id];
-    const dirRad = ((tune.direction - 90) * Math.PI) / 180;
+    let dirRad = ((tune.direction - 90) * Math.PI) / 180;
+    if (e.mirror) dirRad = Math.PI - dirRad;
 
     e.fade = e.leaving ? Math.max(0, e.fade - dt / 0.6) : Math.min(1, e.fade + dt / 0.9);
     if (e.scared > 0) e.scared = Math.max(0, e.scared - dt / 1.4);
@@ -2837,8 +3185,8 @@ function step(dt) {
       crowd = 0;
     }
 
-    if (A.forages && !e.bokeh && !e.leaving) {
-      const visit = forage(e, t, dt, k, scare);
+    if ((A.forages || A.roosts) && !e.bokeh && !e.leaving) {
+      const visit = A.forages ? forage(e, t, dt, k, scare) : roost(e, t, dt, k, scare);
       if (visit === "sit") continue;
       if (visit) {
         ({ x: dx, y: dy, boost } = visit);
@@ -2946,7 +3294,7 @@ function rasterize(e, order, buf, transparentBg) {
   const j1 = Math.min(R.rows - 1, Math.ceil(cy + rad));
   if (i0 > i1 || j0 > j1) return;
 
-  const ang = e.heading + (A.facing || 0);
+  const ang = spriteAngle(e);
   const cs = Math.cos(ang) / k;
   const sn = Math.sin(ang) / k;
   const bright = e.bokeh ? 1 : lerp(0.38, 1, e.z);
@@ -3066,7 +3414,7 @@ function emitTrails(e, dt) {
   const A = e.A;
   const tr = A.trail;
   const k = scaleFor(e);
-  const ang = e.heading + (A.facing || 0);
+  const ang = spriteAngle(e);
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   e.trailFlip = (e.trailFlip + 1) % tr.at.length;
@@ -3670,7 +4018,7 @@ function drawBackgroundIcon(B) {
   const sc = B.paint(cells * step, cells * step, B.iconSeed);
   for (let j = 0; j < cells; j++) {
     for (let i = 0; i < cells; i++) {
-      const p = sc.base[j * step * cells * step + i * step];
+      const p = (sc.icon || sc.base)[j * step * cells * step + i * step];
       // a little brighter than in the scene, so the tiny tile reads
       const ch = (v) => Math.min(255, (v * 1.4) | 0);
       g.fillStyle = `rgb(${ch(p & 255)},${ch((p >>> 8) & 255)},${ch((p >>> 16) & 255)})`;
