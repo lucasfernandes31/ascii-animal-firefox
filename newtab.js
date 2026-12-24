@@ -3449,6 +3449,16 @@ function isTyping(el) {
   return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 }
 
+// Which animal a key stands for, from 1. The number row goes by the place of the
+// keys, not by what they type: on a French keyboard it types "&é\"'(-" without Shift.
+function animalKey(ev) {
+  const row = /^Digit(\d)$/.exec(ev.code);
+  if (row) return Number(row[1]) || 10;
+  if (ev.code === "Minus") return 11; // the key after 0
+  if (/^\d$/.test(ev.key)) return Number(ev.key) || 10; // number pad
+  return ev.key === "-" ? 11 : 0;
+}
+
 async function boot() {
   await loadSettings();
   try {
@@ -3517,8 +3527,9 @@ async function boot() {
       $("query").focus();
       return;
     }
-    const n = ev.key === "0" ? 10 : ev.key === "-" ? 11 : parseInt(ev.key, 10);
+    const n = animalKey(ev);
     if (n >= 1 && n <= ANIMALS.length) {
+      ev.preventDefault(); // on some keyboards these keys also open Firefox's quick find
       switchAnimal(ANIMALS[n - 1].id);
       syncPicker();
     }
