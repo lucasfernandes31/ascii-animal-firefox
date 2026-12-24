@@ -102,12 +102,6 @@ function askPermissions(request) {
   }
 }
 
-function openGrantPage() {
-  const url = ext.runtime.getURL("grant.html");
-  if (ext.tabs && ext.tabs.create) ext.tabs.create({ url });
-  else window.open(url, "_blank");
-}
-
 // once access is given, here or in another tab, reload the widgets
 if (globalThis.browser && browser.permissions && browser.permissions.onAdded) {
   browser.permissions.onAdded.addListener(() => {
