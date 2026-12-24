@@ -39,9 +39,14 @@ Firefox 140 or later is required.
 - **Widgets** around the search bar: stock quotes, weather, calendar and notes.
 - A classic search bar with **suggestions**: it completes the address of the sites you
   often visit ("you" → youtube.com), and lists matching sites, pages from your history
-  and bookmarks, past searches, and what your search engine suggests.
+  and bookmarks, past searches, and what your search engine suggests. See
+  [Search bar](#search-bar).
 - Your most visited sites shown by their name ("Gmail", "YouTube") rather than their
   address.
+
+| An address completed while typing | Pages, past searches and suggestions |
+| --- | --- |
+| ![The search bar completing "you" into youtube.com](docs/screenshots/search-address.jpg) | ![Pages, a past search and Google suggestions under the search bar](docs/screenshots/search-suggestions.jpg) |
 
 | Butterflies on the flowers of the meadow | Dragons over the forest |
 | --- | --- |
@@ -96,10 +101,11 @@ the changes. The setting lives in *Settings > Home > New tabs*.
 | Key | Action |
 | --- | --- |
 | `1` to `9`, `0`, `-`, `=` | Switch animal (`0` is dragons, `-` is fish schools, `=` is parrots). On other keyboard layouts, the same places on the number row, without Shift: `&` to `à`, then `)` and `=` on a French one |
-| `/` | Focus the search bar |
+| `/` | Focus the search bar and open its list |
 | `Enter` | Search with Firefox's default engine, or open the typed address (add a `/` to open an unusual one) |
-| `Down`, `Up` in the search bar | Pick a suggestion. `Esc` closes the list and brings back what you typed |
-| `Esc` | Close the menu or the Tweaks panel |
+| `Down`, `Up` in the search bar | Pick a suggestion |
+| `Backspace` in the search bar | Remove the completed end of an address, to search for the word instead |
+| `Esc` | In the search bar, close the list and bring back what you typed; elsewhere, close the menu or the Tweaks panel |
 | `Down` on the menu button, then `Up`, `Down`, `Home`, `End`, `Enter` | Pick from the menu with the keyboard; `Left` and `Right` move between the columns (animals, backgrounds, widgets) |
 
 Clicking an empty spot feeds the koi or scares the other animals away. Dragons
@@ -108,18 +114,31 @@ don't flee: clicking one makes it breathe fire.
 As in Chrome, Firefox puts the cursor in the address bar when a tab opens: press
 `/` or click the page's search bar to type there.
 
-Click the search bar to see the sites you visit most, or start typing. An address is
-completed as you type; press `Backspace` to search for the word instead, or pick the
-search just below. `Ctrl`+click or a middle click on a suggestion opens it in a new tab.
-
-At first the bar only knows your most visited sites. The list offers two more sources,
-**History and bookmarks** and your search engine's suggestions (Google, Bing, DuckDuckGo,
-Ecosia or Qwant, whichever is Firefox's default): click one and Firefox asks you to
-confirm. Both can be turned on and off in the Tweaks.
-
 The **Tweaks** button (top right) sets your name for the greeting, the clock format,
 the top sites row, the suggestions, a random animal on each tab, and for each animal its
 density, speed, direction, size, sway, trails and blur.
+
+## Search bar
+
+Click the empty bar to see the sites you visit most, or start typing:
+
+- The address of a site you often visit is completed as you type: "you" becomes
+  youtube.com, and `Enter` opens it. The search for "you" stays just below.
+- The list shows the sites and pages that match, then your past searches and the
+  suggestions of your search engine. A star marks a bookmark.
+- `Ctrl`+click or a middle click on a suggestion opens it in a new tab.
+
+The suggestions come from three sources. Only the first is on from the start:
+
+| Source | What it adds | How to turn it on |
+| --- | --- | --- |
+| Most visited sites | Up to 100 sites, one per domain, from the list Firefox keeps | Always on |
+| History and bookmarks | The exact pages you have visited, less visited sites, bookmarks and past searches | **History and bookmarks**, at the bottom of the list |
+| Search engine | Suggestions from Firefox's default engine: Google, Bing, DuckDuckGo, Ecosia or Qwant | **Google suggestions** (or the name of your engine), at the bottom of the list |
+
+Firefox asks you to confirm each one. You can turn them on and off later in the Tweaks,
+under *Search bar*, or turn off the suggestions altogether. What leaves your computer is
+described in [Privacy](#privacy).
 
 ## Performance
 
