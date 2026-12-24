@@ -507,12 +507,21 @@ const suggestAccess = {
   words: { on: () => sources.words, access: () => sources.suggester && wordsAccess(sources.suggester) },
 };
 
+// What to take back when the engine's suggestions are turned off: the address of every
+// engine, so that changing the default one doesn't bring them back. The consent to send
+// search terms is shared with the stocks: it stays as long as they can reach their site.
+async function wordsToDrop() {
+  const stocks = await hasPermissions({ origins: STOCK_ACCESS.origins });
+  const drop = { origins: SUGGESTERS.map((S) => S.origin) };
+  return stocks ? drop : { ...drop, data_collection: ["searchTerms"] };
+}
+
 async function switchAccess(kind) {
   const source = suggestAccess[kind];
   const access = source.access();
   if (!access) return;
   if (source.on()) {
-    await ext.permissions.remove(access).catch(() => false);
+    await ext.permissions.remove(kind === "words" ? await wordsToDrop() : access).catch(() => false);
     writeLocal(ASK_KEY, { later: true }); // turned off on purpose: the list won't offer it again
   } else await askPermissions(access);
   sources.at = 0;

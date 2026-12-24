@@ -184,8 +184,10 @@ refresh every minute while the market is open, every 10 minutes otherwise, and o
 while the tab is visible. Weather comes from Open-Meteo and refreshes every
 15 minutes; when it can't, the widget says when its forecast is from.
 
-If Firefox doesn't let the extension reach those sites yet, the stock and weather
-widgets show an **Allow** button, and Firefox asks you to confirm.
+The extension reaches neither site on its own: the stock widgets, the stock search and the
+weather first show an **Allow** button, and Firefox asks you to confirm. Allowing one site
+doesn't allow the other. To take it back, go to `about:addons`, pick the extension, then
+**Permissions and data**.
 
 ## Differences from the Chrome version
 
@@ -204,7 +206,7 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
 | Plain background | Backgrounds to choose from (forest, tropical forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
-| None | Manifest: `gecko` id and data collection declaration (none, except the weather city and the search suggestions, with consent), required by addons.mozilla.org |
+| None | Manifest: `gecko` id and data collection declaration, required by addons.mozilla.org. Nothing is collected or reached at install: the stocks, the weather and the search suggestions each ask first |
 
 The "most visited sites" are those Firefox considers visited often enough: on a
 new profile the row stays empty at first.
@@ -220,15 +222,16 @@ search engine. It then sends that engine what you type, once you pause, without 
 Addresses, e-mails and long texts are never sent that way, and in a private window
 nothing is sent while you type.
 
-Widgets only make requests when they are turned on, or when you search for a stock:
+Widgets make no request until you allow it in Firefox, and then only when they are
+turned on, or when you search for a stock. Firefox asks on each device, even when your
+widgets come from another one through Firefox Sync.
 
 - Stocks ask Yahoo Finance (`query1.finance.yahoo.com`) for the price. Only the
   ticker is sent, without cookies. The search for a stock sends what you type in its
-  field, once you pause.
+  field, once you pause. Firefox calls this data "search terms", as for the suggestions
+  of the search bar, but each one has its own site to allow.
 - Weather sends the chosen city to Open-Meteo, then its coordinates to get the
-  forecast. Firefox asks for your consent before the first request, since this is
-  location data. It asks on each device, even when the city comes from another one
-  through Firefox Sync.
+  forecast. Firefox calls this data "location".
 - Calendar and Notes make no requests. Notes stay in the browser
   (`storage.local`).
 

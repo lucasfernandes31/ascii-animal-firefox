@@ -8,8 +8,11 @@
    has booted, so the load order doesn't matter to them.
    ========================================================================= */
 
-const STOCK_ORIGINS = ["https://query1.finance.yahoo.com/*"];
-// what the weather needs: the sites, and the user's consent to send a location
+// What each widget needs before its first request: the sites, and the user's consent to
+// send them something. Stocks send the words typed in their search, and the ticker picked
+// from its results: search terms, for lack of a closer category in Firefox. The suggestions
+// of the search bar use the same consent (see search.js), but not the same site.
+const STOCK_ACCESS = { origins: ["https://query1.finance.yahoo.com/*"], data_collection: ["searchTerms"] };
 const WEATHER_ACCESS = { origins: ["https://api.open-meteo.com/*", "https://geocoding-api.open-meteo.com/*"], data_collection: ["locationInfo"] };
 const NOTES_KEY = "asciiNewtab.notes"; // storage.local, so notes survive clearing history
 const WIDGET_CACHE_KEY = "asciiNewtab.widgetCache"; // last quotes and forecast, so a new tab shows them at once
@@ -577,11 +580,11 @@ function mountStock(W) {
     }
     const want = range;
     if ((fresh && !force) || loading === want) return schedule();
-    const allowed = await hasPermissions({ origins: STOCK_ORIGINS });
+    const allowed = await hasPermissions(STOCK_ACCESS);
     if (want !== range) return; // another range was picked meanwhile, with its own refresh
     if (!allowed) {
       settle(cached);
-      showNote("Firefox needs your OK to fetch stock prices.", { label: "Allow", run: allow });
+      showNote("The price needs your OK to send the ticker to Yahoo Finance.", { label: "Allow", run: () => askPermissions(STOCK_ACCESS) }); // a yes wakes the widgets (see onAdded)
       return render();
     }
     loading = want;
@@ -602,11 +605,6 @@ function mountStock(W) {
     }
     render();
     schedule();
-  }
-
-  // the new tab page can't show Firefox's permission prompt: ask from a normal tab
-  function allow() {
-    openGrantPage();
   }
 
   function setRange(id) {
@@ -758,9 +756,9 @@ function setupStockSearch(onChange) {
     const mine = ++asked;
     const query = input.value.trim();
     if (!query) return show([]);
-    const allowed = await hasPermissions({ origins: STOCK_ORIGINS });
+    const allowed = await hasPermissions(STOCK_ACCESS);
     if (mine !== asked) return;
-    if (!allowed) return show([], "Firefox needs your OK to search Yahoo Finance.", { label: "Allow", run: openGrantPage });
+    if (!allowed) return show([], "The search needs your OK to send what you type to Yahoo Finance.", { label: "Allow", run: () => askPermissions(STOCK_ACCESS).then((ok) => ok && search()) });
     try {
       const found = await searchStocks(query);
       if (mine === asked) show(found, found.length ? "" : `Nothing found for “${query}”.`);
