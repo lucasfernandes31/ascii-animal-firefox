@@ -2766,18 +2766,45 @@ function looksLikeUrl(text) {
   if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(text)) return true;
   const m = /^[^\s/:]+\.([a-z]{2,})(:\d+)?(\/.*)?$/i.exec(text);
   if (!m) return false;
-  // "node.js" or "config.json" alone is more likely a search than a site;
-  // with a port, a path or "www." it is treated as an address again.
+  // with a port, a path or "www.", it is an address
   if (m[2] || m[3] || /^www\./i.test(text)) return true;
-  return !FILE_LIKE_TLDS.has(m[1].toLowerCase());
+  // alone, it could also be a file or a bit of code ("config.json", "numpy.array"):
+  // only the endings that sites really use count
+  return SITE_ENDINGS.has(m[1].toLowerCase());
 }
 
-const FILE_LIKE_TLDS = new Set([
-  "js", "mjs", "cjs", "ts", "tsx", "jsx", "json", "md", "txt", "py", "rb", "php", "java", "kt", "swift",
-  "c", "h", "cpp", "hpp", "cs", "rs", "html", "htm", "css", "scss", "xml", "yml", "yaml", "toml", "ini",
-  "cfg", "lock", "log", "csv", "sql", "sh", "bat", "exe", "dmg", "pdf", "doc", "docx", "xls", "xlsx",
-  "ppt", "pptx", "png", "jpg", "jpeg", "gif", "svg", "webp", "mp3", "mp4", "mov", "wav", "zip", "tar", "gz",
-]);
+// Country codes, the usual generic endings, then those of local networks. Left
+// out: endings seen more often in code or files (md, py, rs, sh, data, name, run,
+// show, zip…). A site using one still opens with a "/" at the end.
+const SITE_ENDINGS = new Set(
+  (
+    "ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt " +
+    "bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg " +
+    "er es et eu fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn " +
+    "hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li " +
+    "lk lr ls lt lu lv ly ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf " +
+    "ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw qa re ro ru rw sa sb sc sd se " +
+    "sg si sj sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz " +
+    "ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw " +
+    "com org net edu gov mil int info biz pro mobi tel jobs museum coop aero asia cat post dev app " +
+    "page site website online store shop blog cloud host hosting domains tech technology software " +
+    "digital systems solutions services agency company ltd inc xyz top icu vip club one world global " +
+    "international life live today news media press wiki guide tips support help community social " +
+    "chat email link click art design studio gallery photo photos photography graphics video film " +
+    "movie music audio radio games game bet fun football fitness school university college academy " +
+    "education training courses science engineering energy green eco earth bio health care clinic " +
+    "dental doctor hospital law legal lawyer finance financial bank money capital fund ventures " +
+    "partners consulting marketing business office work works careers build builders construction " +
+    "house homes properties land estate garden farm cafe coffee pizza restaurant kitchen food wine " +
+    "beer bar fashion clothing shoes jewelry beauty salon hair travel tours holiday flights vacations " +
+    "taxi bike cars auto family kids baby dating wedding gifts toys pet dog church faith foundation " +
+    "charity ngo gay lgbt africa amsterdam barcelona berlin brussels hamburg istanbul koeln london " +
+    "madrid miami moscow nyc paris quebec sydney tokyo vegas wales wien alsace bzh corsica eus gal " +
+    "scot swiss ovh google youtube lol ninja rocks guru expert plus zone space center city network " +
+    "reviews directory exchange market deals sale " +
+    "arpa home internal lan local localdomain localhost onion test"
+  ).split(" "),
+);
 
 function setupComposer() {
   const form = $("composer");
