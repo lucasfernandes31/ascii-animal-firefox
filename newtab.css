@@ -409,6 +409,12 @@ button {
   opacity: 0.92;
 }
 
+/* the dragged widget will trade places with this one */
+.widget.swap {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
 /* the free places, while a widget is dragged */
 .w-place-mark {
   position: absolute;

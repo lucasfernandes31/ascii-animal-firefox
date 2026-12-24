@@ -116,8 +116,8 @@ the right, then in the middle. A widget with no place left is hidden.
 
 Drag a widget to move it: hold any part of it that isn't a button, a field or the
 chart. The free places light up, and it goes to the nearest one, right against its
-neighbours. The others stay where they are, and each one keeps its place in the next
-tabs. They all hide when the window is small (under 700 px wide or 460 px high).
+neighbours. Drop it on another widget and the two trade places. The others stay where
+they are, and each one keeps its place in the next tabs. They all hide when the window is small (under 700 px wide or 460 px high).
 
 | Widget | What it shows |
 | --- | --- |

@@ -1298,55 +1298,61 @@ function freeSpans(column, height) {
   return spans.filter(([from, to]) => to - from >= height);
 }
 
-// Each widget goes to its own place, or just over the one below when that one has grown.
-// Those without a place yet, or whose place isn't in a window of this size, take the
-// first free one, and hide if there is none.
-function layoutWidgets() {
-  if (!widgetRoot || drag) return; // dropping the widget lays them out
+const parsePlace = (place) => {
+  const [column, from] = (place || "").split(":");
+  return { column, from: Number(from) };
+};
+
+// Where each widget goes, as id → { column, from }: its own place, or just over the
+// widget below when that one has grown. Those without a place yet, or whose place isn't
+// in a window of this size, take the first free one. The ones left out have no room.
+function arrangeWidgets(pos) {
   const columns = widgetColumns();
-  const put = (m, column, from) => {
-    const height = m.el.offsetHeight;
-    m.place = column ? `${column.id}:${from}` : "";
-    m.el.classList.toggle("no-room", !column);
-    if (!column) return;
-    column.boxes.push({ from, to: from + height });
-    placeAt(m.el, column.left, window.innerHeight - from - height);
+  const at = new Map();
+  const heightOf = (id) => mountedWidgets.get(id).el.offsetHeight;
+  const put = (id, column, from) => {
+    column.boxes.push({ from, to: from + heightOf(id) });
+    at.set(id, { column, from });
   };
 
-  const homeless = new Set();
+  const shown = settings.widgets.filter((id) => mountedWidgets.has(id));
   const settled = [];
-  for (const id of settings.widgets) {
-    const m = mountedWidgets.get(id);
-    if (!m) continue;
-    const [name, from] = (settings.widgetPos[id] || "").split(":");
+  for (const id of shown) {
+    const { column: name, from } = parsePlace(pos[id]);
     const column = columns.find((c) => c.id === name);
-    if (column) settled.push({ m, column, from: Number(from) });
-    else homeless.add(m);
+    if (column) settled.push({ id, column, from });
   }
   settled.sort((a, b) => a.from - b.from); // from the bottom up
-  for (const { m, column, from } of settled) {
-    const height = m.el.offsetHeight;
+  for (const { id, column, from } of settled) {
+    const height = heightOf(id);
     const near = freeSpans(column, height).map(([lo, hi]) => clamp(from, lo, hi - height));
-    if (near.length) put(m, column, near.reduce((a, b) => (Math.abs(b - from) < Math.abs(a - from) ? b : a)));
-    else homeless.add(m);
+    if (near.length) put(id, column, near.reduce((a, b) => (Math.abs(b - from) < Math.abs(a - from) ? b : a)));
   }
 
   // the sides one column after the other, then the lowest place in the middle
-  const firstFree = (height) => {
-    const free = columns.map((column) => ({ column, span: freeSpans(column, height)[0] })).filter((f) => f.span);
+  for (const id of shown) {
+    if (at.has(id)) continue;
+    const free = columns.map((column) => ({ column, span: freeSpans(column, heightOf(id))[0] })).filter((f) => f.span);
     const middle = free.filter((f) => f.column.id[0] === "m").sort((a, b) => a.span[0] - b.span[0]);
-    return free.find((f) => f.column.id[0] !== "m") || middle[0];
-  };
-  for (const id of settings.widgets) {
-    const m = mountedWidgets.get(id);
-    if (!m || !homeless.has(m)) continue;
-    let spot = firstFree(m.el.offsetHeight);
-    if (!spot && m.shrink) {
-      m.shrink();
-      spot = firstFree(m.el.offsetHeight);
-    }
-    if (spot) put(m, spot.column, spot.span[0]);
-    else put(m, null);
+    const spot = free.find((f) => f.column.id[0] !== "m") || middle[0];
+    if (spot) put(id, spot.column, spot.span[0]);
+  }
+  return at;
+}
+
+function layoutWidgets() {
+  if (!widgetRoot || drag) return; // dropping the widget lays them out
+  let at = arrangeWidgets(settings.widgetPos);
+  const cramped = [...mountedWidgets].filter(([id, m]) => m.shrink && !at.has(id));
+  if (cramped.length) {
+    for (const [, m] of cramped) m.shrink();
+    at = arrangeWidgets(settings.widgetPos);
+  }
+  for (const [id, m] of mountedWidgets) {
+    const spot = at.get(id);
+    m.place = spot ? `${spot.column.id}:${spot.from}` : "";
+    m.el.classList.toggle("no-room", !spot);
+    if (spot) placeAt(m.el, spot.column.left, window.innerHeight - spot.from - m.el.offsetHeight);
   }
 }
 
@@ -1355,34 +1361,79 @@ function placeAt(el, left, top) {
   el.style.top = `${top}px`;
 }
 
-// Remember where every widget is, so that moving, adding or removing one leaves the
-// others alone. One that is only away from its column in a small window keeps its place.
-function pinWidgets() {
+// Where every widget is now. One that is only away from its column in a small window
+// keeps the place it has in a bigger one.
+function currentPlaces() {
   const pos = { ...settings.widgetPos };
-  const column = (place) => place.split(":")[0];
-  for (const [id, m] of mountedWidgets) if (m.place && (!pos[id] || column(pos[id]) === column(m.place))) pos[id] = m.place;
-  settings.widgetPos = cleanWidgetPos(pos, settings.widgets);
+  for (const [id, m] of mountedWidgets) {
+    if (m.place && (!pos[id] || parsePlace(pos[id]).column === parsePlace(m.place).column)) pos[id] = m.place;
+  }
+  return pos;
+}
+
+// remember it, so that moving, adding or removing a widget leaves the others alone
+function pinWidgets() {
+  settings.widgetPos = cleanWidgetPos(currentPlaces(), settings.widgets);
+}
+
+// The places once widgets `a` and `b` have traded theirs, or null when one is too high
+// for the other's place, or would push a neighbour out of its column.
+function tradePlaces(a, b) {
+  const now = new Map([...mountedWidgets].filter(([, m]) => m.place).map(([id, m]) => [id, { ...parsePlace(m.place), height: m.el.offsetHeight }]));
+  const A = now.get(a);
+  const B = now.get(b);
+  if (!A || !B) return null;
+  const pos = { ...currentPlaces(), [a]: `${B.column}:${B.from}`, [b]: `${A.column}:${A.from}` };
+  // one on top of the other: they stay side by side, whatever their heights
+  const [low, high] = A.from < B.from ? [a, b] : [b, a];
+  const L = now.get(low);
+  const H = now.get(high);
+  if (A.column === B.column && H.from - L.from - L.height === WIDGET_GAP) pos[low] = `${L.column}:${L.from + H.height + WIDGET_GAP}`;
+
+  const works = (next, slack) => {
+    const at = arrangeWidgets(next);
+    for (const [id, { column }] of now) {
+      const spot = at.get(id);
+      if (!spot || spot.column.id !== (id === a ? B.column : id === b ? A.column : column)) return false;
+    }
+    // not on the other side of the search bar
+    return [a, b].every((id) => Math.abs(at.get(id).from - parsePlace(next[id]).from) <= slack);
+  };
+  if (works(pos, 100)) return pos;
+
+  // short of room: close the gaps in both columns, when they are on the sides
+  if (A.column[0] === "m" || B.column[0] === "m") return null;
+  const packed = { ...pos };
+  for (const column of new Set([A.column, B.column])) {
+    [...now.keys()]
+      .filter((id) => parsePlace(pos[id]).column === column)
+      .sort((x, y) => parsePlace(pos[x]).from - parsePlace(pos[y]).from)
+      .forEach((id, n) => (packed[id] = `${column}:${n}`)); // the order is enough, see cleanWidgetPos
+  }
+  return works(packed, Infinity) ? packed : null;
 }
 
 function stopDrag() {
   if (drag.marks) for (const mark of drag.marks) mark.remove();
+  if (drag.swap) drag.swap.el.classList.remove("swap");
   drag.el.classList.remove("dragging");
   drag = null;
 }
 
-// Drag a widget by any part that isn't a control. The free places show meanwhile, and
-// it goes to the nearest one.
+// Drag a widget by any part that isn't a control. Dropped on another widget, it trades
+// places with it. Otherwise it goes to the nearest free place; they show meanwhile.
 function makeDraggable(id, el) {
   el.querySelector(".w-head").title = "Drag to move";
 
   function lift() {
+    drag.trades = new Map(); // id → the places after trading with that widget, or null
     const height = el.offsetHeight;
     const columns = widgetColumns();
     for (const m of mountedWidgets.values()) {
       if (m.el === el || !m.place) continue;
-      const [name, from] = m.place.split(":");
+      const { column: name, from } = parsePlace(m.place);
       const column = columns.find((c) => c.id === name);
-      if (column) column.boxes.push({ from: Number(from), to: Number(from) + m.el.offsetHeight });
+      if (column) column.boxes.push({ from, to: from + m.el.offsetHeight });
     }
     // in each free space, as many places as fit, one on top of the other
     drag.places = [];
@@ -1403,9 +1454,27 @@ function makeDraggable(id, el) {
     el.classList.add("dragging");
   }
 
+  // the widget at least half covered by this one (or that covers half of it), if they can trade
+  function under(left, top) {
+    const height = el.offsetHeight;
+    for (const [other, m] of mountedWidgets) {
+      if (m.el === el || !m.place) continue;
+      const w = Math.min(left, m.el.offsetLeft) + WIDGET_WIDTH - Math.max(left, m.el.offsetLeft);
+      const tall = Math.min(top + height, m.el.offsetTop + m.el.offsetHeight) - Math.max(top, m.el.offsetTop);
+      if (w <= 0 || tall <= 0 || w * tall < 0.5 * WIDGET_WIDTH * Math.min(height, m.el.offsetHeight)) continue;
+      if (!drag.trades.has(other)) drag.trades.set(other, tradePlaces(id, other));
+      const pos = drag.trades.get(other);
+      if (pos) return { el: m.el, pos };
+    }
+    return null;
+  }
+
   el.addEventListener("pointerdown", (ev) => {
-    if (ev.button !== 0 || !ev.isPrimary || ev.target.closest("button, input, textarea, a, .w-chart")) return;
-    drag = { id, el, places: null, marks: null, target: null, x: ev.clientX, y: ev.clientY, left: el.offsetLeft, top: el.offsetTop };
+    if (ev.button !== 0 || !ev.isPrimary) return;
+    // the calendar's title is a button, but also most of its top row
+    const title = ev.target.closest(".w-month");
+    if (!title && ev.target.closest("button, input, textarea, a, .w-chart")) return;
+    drag = { id, el, title, places: null, marks: null, target: null, swap: null, trades: null, x: ev.clientX, y: ev.clientY, left: el.offsetLeft, top: el.offsetTop };
     el.setPointerCapture(ev.pointerId);
   });
   el.addEventListener("pointermove", (ev) => {
@@ -1420,23 +1489,31 @@ function makeDraggable(id, el) {
     const top = clamp(drag.top + dy, 0, Math.max(0, window.innerHeight - el.offsetHeight));
     placeAt(el, left, top);
     const far = (p) => Math.hypot(p.left - left, p.top - top);
-    drag.target = drag.places.reduce((best, p) => (best && far(best) <= far(p) ? best : p), null);
+    if (drag.swap) drag.swap.el.classList.remove("swap");
+    drag.swap = under(left, top);
+    if (drag.swap) drag.swap.el.classList.add("swap");
+    drag.target = drag.swap ? null : drag.places.reduce((best, p) => (best && far(best) <= far(p) ? best : p), null);
     drag.marks.forEach((mark, n) => mark.classList.toggle("target", drag.places[n] === drag.target));
   });
 
   // also runs after pointerup; a cancelled drag puts the widget back
   const end = (dropped) => {
     if (!drag || drag.el !== el) return;
-    const { target, places } = drag;
-    const { offsetLeft, offsetTop } = el;
+    const { title, target, swap, places } = drag;
+    const before = [...mountedWidgets.values()].map((m) => ({ el: m.el, left: m.el.offsetLeft, top: m.el.offsetTop }));
     stopDrag();
-    if (dropped && target) {
-      pinWidgets();
-      settings.widgetPos = cleanWidgetPos({ ...settings.widgetPos, [id]: target.id }, settings.widgets);
+    if (dropped && (target || swap)) {
+      const pos = swap ? swap.pos : { ...currentPlaces(), [id]: target.id };
+      settings.widgetPos = cleanWidgetPos(pos, settings.widgets);
       saveSettings();
     }
     layoutWidgets();
-    if (places && !reducedMotion.matches) el.animate({ left: [`${offsetLeft}px`, el.style.left], top: [`${offsetTop}px`, el.style.top] }, { duration: 140, easing: "ease-out" });
+    if (dropped && title && !places) title.click(); // the captured pointer took its click away
+    if (!places || reducedMotion.matches) return;
+    for (const { el: moved, left, top } of before) {
+      if (moved.offsetLeft === left && moved.offsetTop === top) continue;
+      moved.animate({ left: [`${left}px`, moved.style.left], top: [`${top}px`, moved.style.top] }, { duration: 160, easing: "ease-out" });
+    }
   };
   el.addEventListener("pointerup", () => end(true));
   el.addEventListener("lostpointercapture", () => end(false));
