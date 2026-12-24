@@ -1,7 +1,7 @@
 "use strict";
 
 /* =========================================================================
-   ASCII Animals New Tab
+   Pixel Menagerie New Tab
    Animals are procedural shapes sampled onto a coarse cell grid. Solid parts
    become tinted square cells, wispy parts (tentacles, antennae, trails)
    become monospace glyphs.

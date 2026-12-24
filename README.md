@@ -1,4 +1,4 @@
-# ASCII Animals New Tab for Firefox
+# Pixel Menagerie New Tab for Firefox
 
 A Firefox port of the Chrome extension
 [Ascii-Animals-extension](https://github.com/Pawan-webdeveloper/Ascii-Animals-extension)

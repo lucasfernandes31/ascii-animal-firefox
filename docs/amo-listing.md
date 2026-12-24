@@ -13,6 +13,7 @@ The zip goes to `web-ext-artifacts/`, which git ignores.
 
 ## Form
 
+- **Name**: Pixel Menagerie New Tab
 - **Platform**: Firefox for desktop only. Don't tick Firefox for Android.
 - **Does it need its source code?** No: nothing is minified, bundled or generated.
 - **Licence**: MIT.
