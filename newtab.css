@@ -476,6 +476,17 @@ button {
   cursor: crosshair;
 }
 
+/* another range was picked: the previous chart stays, greyed out, until the new one is there */
+.w-chart,
+.w-change {
+  transition: opacity 0.15s;
+}
+
+.waiting .w-chart,
+.waiting .w-change {
+  opacity: 0.3;
+}
+
 .w-foot {
   display: flex;
   align-items: center;

@@ -494,6 +494,8 @@ function mountStock(W) {
   }
 
   function render() {
+    const waiting = !!q && q.range !== range; // still showing the previous range, greyed out
+    el.classList.toggle("waiting", waiting);
     if (!q) {
       price.textContent = "—";
       change.textContent = "";
@@ -517,7 +519,7 @@ function mountStock(W) {
     const open = marketOpen(q);
     status.textContent = "";
     status.append(h("i", { class: `w-dot${open ? " on" : ""}` }), open ? "Open" : "Closed");
-    updated.textContent = q.time ? timeText(q.time) : "";
+    updated.textContent = waiting ? "Loading…" : q.time ? timeText(q.time) : "";
     chart = drawChart(canvas, q, up ? UP : DOWN);
   }
 
@@ -535,21 +537,31 @@ function mountStock(W) {
     timer = setTimeout(() => refresh(false), q && marketOpen(q) ? 60e3 : 10 * 60e3);
   }
 
+  // nothing new for the range just picked: show its last chart, or only the price
+  function settle(cached) {
+    if (!q || q.range === range) return;
+    q = cached ? { ...cached.data, range, at: cached.at } : { ...q, range, at: 0, prev: null, points: [] };
+  }
+
   async function refresh(force) {
     clearTimeout(timer);
     const cached = cacheGet(cacheKey(), isQuote);
-    if (cached && (!q || q.range !== range || cached.at > (q.at || 0))) {
-      q = { ...cached.data, at: cached.at };
+    const fresh = cached && Date.now() - cached.at < (marketOpen(cached.data) ? 55e3 : 9 * 60e3);
+    // after a click on another range, an outdated chart would be replaced right
+    // away by the new one: better to change once
+    if (cached && (!q || (q.range === range ? cached.at > (q.at || 0) : fresh))) {
+      q = { ...cached.data, range, at: cached.at };
       render();
     }
-    const fresh = cached && Date.now() - cached.at < (marketOpen(cached.data) ? 55e3 : 9 * 60e3);
     const want = range;
     if ((fresh && !force) || loading === want) return schedule();
-    if (!(await hasPermissions({ origins: STOCK_ORIGINS }))) {
+    const allowed = await hasPermissions({ origins: STOCK_ORIGINS });
+    if (want !== range) return; // another range was picked meanwhile, with its own refresh
+    if (!allowed) {
+      settle(cached);
       showNote("Firefox needs your OK to fetch stock prices.", { label: "Allow", run: allow });
       return render();
     }
-    if (want !== range) return; // another range was picked meanwhile, with its own refresh
     loading = want;
     if (!q) render();
     try {
@@ -561,6 +573,7 @@ function mountStock(W) {
       showNote("");
     } catch {
       if (want !== range) return;
+      settle(cached);
       showNote(q ? "Offline: showing the last price." : "Couldn't load the price.", { label: "Retry", run: () => refresh(true) });
     } finally {
       if (loading === want) loading = "";
@@ -581,13 +594,13 @@ function mountStock(W) {
     all[W.id] = { ...all[W.id], range };
     writeLocal(WIDGET_PREFS_KEY, all);
     rangeButtons.forEach((b, n) => b.setAttribute("aria-pressed", String(STOCK_RANGES[n].id === range)));
-    q = null;
     refresh(false);
+    render();
   }
 
   // hovering the chart shows the price at that time, or on that day when there is one price a day
   canvas.addEventListener("pointermove", (ev) => {
-    if (!q || !chart) return;
+    if (!q || !chart || q.range !== range) return;
     const r = canvas.getBoundingClientRect();
     const i = Math.floor(((ev.clientX - r.left) / r.width) * chart.cols);
     const hv = chart.vals.find(([c]) => c === i);
