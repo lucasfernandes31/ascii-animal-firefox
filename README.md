@@ -80,12 +80,13 @@ The extension is removed when Firefox closes.
 Regular Firefox only keeps extensions signed by Mozilla. Signing is free and does
 not publish anything:
 
-1. Sign in at <https://addons.mozilla.org/developers/> with a Firefox account.
+1. Sign in at <https://addons.mozilla.org/developers/> with a Mozilla account. Mozilla
+   requires two-factor authentication there: turn it on first in the account's settings.
 2. Choose **Submit a New Add-on**, then **On your own**: the extension is signed but
    does not appear in the public catalogue.
 3. Upload a zip of this folder (`manifest.json` must be at the root of the zip).
-4. Once the automatic review is done (usually a few minutes), download the signed
-   `.xpi` file.
+4. Wait for the automatic checks, then download the signed `.xpi` file. They can take up
+   to 24 hours, or longer if Mozilla picks the version for a manual review.
 5. Drag it into a Firefox window, or go to `about:addons`, gear icon,
    **Install Add-on From File...**.
 
