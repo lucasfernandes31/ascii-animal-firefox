@@ -927,7 +927,7 @@ const DEFAULTS = {
   backgrounds: {}, // animal id → background id picked by the user; the others have their own (see ANIMALS)
   stocks: DEFAULT_STOCKS, // [{ symbol, name }], the stocks of the Widgets menu (see widgets.js)
   widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
-  widgetPos: {}, // widget id → { x, y } for the widgets moved by hand (see widgets.js)
+  widgetPos: {}, // widget id → id of its place in the grid (see widgets.js)
   weatherPlace: null, // { name, country, lat, lon } for the weather widget
 };
 
@@ -974,7 +974,7 @@ function sanitizeSettings(raw) {
   s.backgrounds = orderBackgrounds(raw.backgrounds);
   s.stocks = cleanStocks(raw.stocks);
   s.widgets = orderWidgets(raw.widgets, s.stocks);
-  s.widgetPos = cleanWidgetPos(raw.widgetPos, s.stocks);
+  s.widgetPos = cleanWidgetPos(raw.widgetPos, s.widgets);
   s.weatherPlace = cleanPlace(raw.weatherPlace);
   if (!ANIMAL_BY_ID[s.animal]) s.animal = DEFAULTS.animal;
 

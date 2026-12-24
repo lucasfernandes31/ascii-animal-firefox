@@ -362,7 +362,8 @@ button {
 
 /* ---------- Widgets (around the search bar) ---------- */
 
-/* widgets.js places each one, in columns that leave the search bar clear */
+/* widgets.js places each one on a grid that leaves the search bar clear; they all
+   have the same size, so they line up */
 .widgets {
   position: fixed;
   inset: 0;
@@ -376,8 +377,11 @@ button {
 
 .widget {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   pointer-events: auto;
   width: 236px;
+  height: 208px;
   padding: 9px 12px 10px;
   border: 1px solid var(--surface-border);
   border-radius: 12px;
@@ -404,10 +408,27 @@ button {
 }
 
 .widget.dragging {
+  z-index: 1;
   border-color: var(--surface-border-hover);
+  opacity: 0.92;
 }
 
-/* no column has room for it; still laid out, so its height can be measured */
+/* the free places, while a widget is dragged */
+.w-place-mark {
+  position: absolute;
+  width: 236px;
+  height: 208px;
+  border: 1.5px dashed rgba(226, 232, 245, 0.22);
+  border-radius: 12px;
+  background: rgba(16, 19, 27, 0.35);
+}
+
+.w-place-mark.target {
+  border: 1.5px solid var(--accent);
+  background: rgba(50, 135, 255, 0.16);
+}
+
+/* no place left for it */
 .widget.no-room {
   visibility: hidden;
 }
@@ -545,8 +566,10 @@ button {
 }
 
 .w-chart-box {
+  flex: 1 1 0; /* widgets.js draws the chart as high as the room left */
+  min-height: 0;
   margin: 6px 0 4px;
-  height: 50px;
+  overflow: hidden;
 }
 
 .w-chart {
@@ -597,6 +620,17 @@ button {
   white-space: nowrap;
 }
 
+.w-weather {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* a message takes the room of the "feels like" line */
+.w-weather:has(~ .w-note:not([hidden])) .w-meta {
+  display: none;
+}
+
 .w-weather[hidden],
 .w-city[hidden],
 .w-place[hidden] {
@@ -634,7 +668,7 @@ button {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
-  margin-top: 8px;
+  margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
@@ -738,8 +772,8 @@ button {
 
 .w-notes {
   display: block;
+  flex: 1;
   width: 100%;
-  height: 96px;
   margin-top: 2px;
   padding: 6px 8px;
   border: 1px solid var(--surface-border);
@@ -750,7 +784,7 @@ button {
   font: inherit;
   font-size: 12.5px;
   line-height: 1.45;
-  resize: vertical;
+  resize: none;
   scrollbar-width: thin;
 }
 
