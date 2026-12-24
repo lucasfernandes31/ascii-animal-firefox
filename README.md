@@ -75,9 +75,9 @@ the changes. The setting lives in *Settings > Home > New tabs*.
 
 | Key | Action |
 | --- | --- |
-| `1` to `9`, `0`, `-` | Switch animal (`0` is dragons, `-` is fish schools) |
+| `1` to `9`, `0`, `-` | Switch animal (`0` is dragons, `-` is fish schools). On other keyboard layouts, the same places on the number row, without Shift: `&` to `à`, then `)` on a French one |
 | `/` | Focus the search bar |
-| `Enter` | Search with Firefox's default engine, or open the typed address |
+| `Enter` | Search with Firefox's default engine, or open the typed address (add a `/` to open an unusual one) |
 | `Esc` | Close the menu or the Tweaks panel |
 | `Down` on the menu button, then `Up`, `Down`, `Home`, `End`, `Enter` | Pick from the menu with the keyboard; `Left` and `Right` move between the columns (animals, backgrounds, widgets) |
 
@@ -116,7 +116,7 @@ wide or 460 px high).
 
 | Widget | What it shows |
 | --- | --- |
-| DCAM.PA | Amundi PEA Monde (MSCI World): price, change, and a chart over 1 day, 1 week, 1 month or 1 year. Hover the chart for the price at that date. |
+| DCAM.PA | Amundi PEA Monde (MSCI World): price, change, and a chart over 1 day, 1 week, 1 month or 1 year. Hover the chart for the price at that time or date. |
 | WPEA.PA | iShares MSCI World Swap PEA: the same. |
 | Weather | The weather in a city of your choice: temperature, sky, feels like, wind, highs and lows, and the next 3 days. |
 | Calendar | The current month with week numbers. The arrows change month; click the title to come back to today. |
@@ -125,7 +125,7 @@ wide or 460 px high).
 Quotes come from Yahoo Finance; Euronext prices may be about 15 minutes late. They
 refresh every minute while the market is open, every 10 minutes otherwise, and only
 while the tab is visible. Weather comes from Open-Meteo and refreshes every
-15 minutes.
+15 minutes; when it can't, the widget says when its forecast is from.
 
 If Firefox doesn't let the extension reach those sites yet, the stock and weather
 widgets show an **Allow** button, and Firefox asks you to confirm.

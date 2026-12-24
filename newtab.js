@@ -1066,7 +1066,6 @@ function resize() {
   R.tCol = new Uint8Array(n * 3);
   R.heat = new Float32Array(n);
   R.smoke = new Float32Array(n);
-  sceneCache = {};
   applyBackground();
 
   R.font = `600 ${Math.round(R.cell * 1.02)}px "Geist Mono", ui-monospace, monospace`;
@@ -1419,7 +1418,7 @@ function stepFlames(dt) {
     if (p.owner && p.owner.igniteLeft > 0 && p.kind === 0 && p.age > p.life * 0.55 && scene && scene.treeAt) {
       const i = Math.floor(p.x / R.cell);
       const j = Math.floor(p.y / R.cell);
-      if (i >= 0 && j >= 0 && i < scene.cols && j < scene.rows) {
+      if (i >= 0 && j >= 0 && i < R.cols && j < R.rows) {
         const k = scene.treeAt[j * scene.cols + i];
         if (k >= 0 && scene.trees[k].state === 0) {
           p.owner.igniteLeft--;
@@ -1624,29 +1623,32 @@ function ashColor(t, i, j) {
 // With `final`, the burnt-out tree is painted for good into the background.
 function paintTree(sc, t, buf, final) {
   const cols = sc.cols;
+  const width = final ? sc.cols : R.cols; // of `buf`: the page may show only a part of the scene
+  const height = final ? sc.rows : R.rows;
   const front = final ? Infinity : (sceneTime - t.ignAt) * t.speed;
   const burnt = final ? 1 : clamp(front / t.reach, 0, 1);
   const tick = (sceneTime * 10) | 0;
   const pad = t.r * 1.2 + SCORCH_PAD;
   const i0 = Math.max(0, Math.floor(t.x - pad));
-  const i1 = Math.min(cols - 1, Math.ceil(t.x + pad));
+  const i1 = Math.min(width - 1, Math.ceil(t.x + pad));
   const j0 = Math.max(0, Math.floor(t.y - pad));
-  const j1 = Math.min(sc.rows - 1, Math.ceil(t.y + pad));
+  const j1 = Math.min(height - 1, Math.ceil(t.y + pad));
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
       const idx = j * cols + i;
+      const at = j * width + i;
       const owner = sc.treeAt[idx];
       if (owner === t.index) {
         const local = front - Math.hypot(i + 0.5 - t.ix, j + 0.5 - t.iy);
         if (local < -0.9) continue; // not reached yet
         if (local < 0) {
-          buf[idx] = mixPacked(buf[idx], [255, 120, 40], 0.35 * (1 + local / 0.9)); // leaves about to catch
+          buf[at] = mixPacked(buf[at], [255, 120, 40], 0.35 * (1 + local / 0.9)); // leaves about to catch
           continue;
         }
         if (local < FIRE_BAND) {
           const heat = 1 - local / FIRE_BAND;
           const f = hash2(i, j, tick);
-          buf[idx] = packRGB(fireColor(0.32 + 0.6 * heat * (0.7 + 0.3 * f)));
+          buf[at] = packRGB(fireColor(0.32 + 0.6 * heat * (0.7 + 0.3 * f)));
           if (f < 0.28 && heat > 0.15) {
             const c = fireColor(0.75 + 0.25 * heat);
             bgGlyphs.push(i, j, c[0], c[1], c[2], 0.9, "^*'^"[(f * 14) | 0]);
@@ -1655,12 +1657,12 @@ function paintTree(sc, t, buf, final) {
         }
         const ash = ashColor(t, i, j);
         const ember = final ? 0 : Math.max(0, 1 - (local - FIRE_BAND) / t.speed / EMBER_TIME);
-        buf[idx] = ember > 0 && hash2(i, j, t.seed + 3) < 0.4 ? packRGB(mix(ash, [214, 72, 24], ember * (0.55 + 0.45 * hash2(i, j, tick + 1)))) : packRGB(ash);
+        buf[at] = ember > 0 && hash2(i, j, t.seed + 3) < 0.4 ? packRGB(mix(ash, [214, 72, 24], ember * (0.55 + 0.45 * hash2(i, j, tick + 1)))) : packRGB(ash);
       } else if (owner === -1) {
         const d = Math.hypot(i + 0.5 - t.x, j + 0.5 - t.y);
         const v = Math.max(sc.scorch[idx], burnt * clamp((t.r + SCORCH_PAD - d) / SCORCH_PAD, 0, 1) * 0.75);
         if (final) sc.scorch[idx] = v;
-        if (v > 0) buf[idx] = mixPacked(sc.orig[idx], SCORCH, v);
+        if (v > 0) buf[at] = mixPacked(sc.orig[idx], SCORCH, v);
       }
     }
   }
@@ -1866,7 +1868,7 @@ const BACKGROUNDS = [
 const BACKGROUND_BY_ID = Object.fromEntries(BACKGROUNDS.map((b) => [b.id, b]));
 
 let scene = null; // the background on screen, or null for the plain dark one
-let sceneCache = {}; // one painted scene per background, so burnt trees stay burnt
+const sceneCache = {}; // one painted scene per background, so burnt trees stay burnt
 const bgGlyphs = []; // i, j, r, g, b, alpha, char
 
 const backgroundFor = (animalId) => settings.backgrounds[animalId] || "none";
@@ -1889,11 +1891,14 @@ function applyBackground() {
     return;
   }
   let sc = sceneCache[B.id];
-  if (!sc || sc.cols !== R.cols || sc.rows !== R.rows) {
-    sc = B.paint(R.cols, R.rows, (Math.random() * 2147483647) | 0);
+  if (!sc || sc.cols < R.cols || sc.rows < R.rows) {
+    // as big as the screen, so that resizing the window only shows more or less of it
+    const cols = Math.max(R.cols, Math.ceil((screen.width * R.dpr) / R.cell) + 1);
+    const rows = Math.max(R.rows, Math.ceil((screen.height * R.dpr) / R.cell) + 1);
+    sc = B.paint(cols, rows, (Math.random() * 2147483647) | 0);
     sc.id = B.id;
-    sc.cols = R.cols;
-    sc.rows = R.rows;
+    sc.cols = cols;
+    sc.rows = rows;
     sceneCache[B.id] = sc;
   }
   scene = sc;
@@ -1913,7 +1918,7 @@ function paintScene(buf) {
     buf.fill(BG_PACKED);
     return;
   }
-  buf.set(scene.base);
+  for (let j = 0; j < R.rows; j++) buf.set(scene.base.subarray(j * scene.cols, j * scene.cols + R.cols), j * R.cols);
   if (scene.active) for (const t of scene.active) paintTree(scene, t, buf, false);
   drawHaze(buf);
 }
