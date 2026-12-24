@@ -1257,7 +1257,7 @@ function showAnimal(id) {
 }
 
 function switchAnimal(id) {
-  if (!showAnimal(id)) return;
+  showAnimal(id); // may already be on screen in random mode: picking it still counts
   settings.animal = id;
   rememberShown(id);
   saveSettings();
