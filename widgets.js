@@ -744,11 +744,14 @@ function mountWeather(W) {
     if (!document.hidden) timer = setTimeout(() => refresh(false), 15 * 60e3);
   }
 
+  const cacheKey = (p) => (p ? `weather:${p.lat.toFixed(3)},${p.lon.toFixed(3)}` : "");
+
   async function refresh(force) {
     clearTimeout(timer);
     const p = settings.weatherPlace;
     if (!p) return render();
-    const key = `weather:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+    const key = cacheKey(p);
+    const cityChanged = () => cacheKey(settings.weatherPlace) !== key; // the new city has its own refresh
     const cached = cacheGet(key, isForecast);
     if (cached) {
       data = cached.data;
@@ -758,7 +761,9 @@ function mountWeather(W) {
     if (cached && !force && Date.now() - cached.at < 14 * 60e3) return schedule();
     // the city can come from another device through Firefox Sync, so the
     // consent given there has to be asked for here too
-    if (!(await hasPermissions(WEATHER_ACCESS))) {
+    const allowed = await hasPermissions(WEATHER_ACCESS);
+    if (cityChanged()) return;
+    if (!allowed) {
       showNote("The forecast needs your OK to send the city's position to Open-Meteo.", { label: "Allow", run: () => askPermissions(WEATHER_ACCESS) }); // a yes wakes the widgets (see onAdded)
       return render();
     }
@@ -766,11 +771,14 @@ function mountWeather(W) {
       const j = await getJSON(
         `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4`,
       );
-      data = parseWeather(j);
+      const fresh = parseWeather(j);
+      cachePut(key, fresh);
+      if (cityChanged()) return;
+      data = fresh;
       dataAt = Date.now();
-      cachePut(key, data);
       showNote("");
     } catch {
+      if (cityChanged()) return;
       // an old forecast is better than none, as long as it says so
       showNote(data ? `Forecast from ${timeText(dataAt / 1000)} (couldn't refresh).` : "Couldn't load the forecast.", { label: "Retry", run: () => refresh(true) });
     }
