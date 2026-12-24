@@ -485,7 +485,12 @@ button {
 
 .w-ranges {
   display: flex;
-  gap: 2px;
+  gap: 1px;
+}
+
+/* leaves room for the date and the price shown while hovering the chart */
+.w-ranges .w-btn {
+  padding: 2px 4px;
 }
 
 .w-updated {

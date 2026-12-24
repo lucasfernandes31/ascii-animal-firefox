@@ -334,8 +334,8 @@ function weatherIcon(code, day, cssSize, cells) {
 const STOCK_RANGES = [
   { id: "1d", label: "1D", query: "range=1d&interval=5m", span: "today" },
   { id: "5d", label: "1W", query: "range=5d&interval=30m", span: "1 week" },
-  { id: "1mo", label: "1M", query: "range=1mo&interval=1d", span: "1 month" },
-  { id: "1y", label: "1Y", query: "range=1y&interval=1d", span: "1 year" },
+  { id: "1mo", label: "1M", query: "range=1mo&interval=1d", span: "1 month", daily: true },
+  { id: "1y", label: "1Y", query: "range=1y&interval=1d", span: "1 year", daily: true },
 ];
 
 function parseQuote(json, range) {
@@ -585,7 +585,7 @@ function mountStock(W) {
     refresh(false);
   }
 
-  // hovering the chart shows the price at that time
+  // hovering the chart shows the price at that time, or on that day when there is one price a day
   canvas.addEventListener("pointermove", (ev) => {
     if (!q || !chart) return;
     const r = canvas.getBoundingClientRect();
@@ -593,7 +593,8 @@ function mountStock(W) {
     const hv = chart.vals.find(([c]) => c === i);
     if (!hv) return;
     drawChart(canvas, q, q.prev && q.price < q.prev ? DOWN : UP, i);
-    updated.textContent = `${timeText(hv[2])} · ${money(hv[1])}`;
+    const { daily } = STOCK_RANGES.find((x) => x.id === q.range) || STOCK_RANGES[0];
+    updated.textContent = `${(daily ? dateText : timeText)(hv[2])} · ${money(hv[1])}`;
   });
   canvas.addEventListener("pointerleave", render);
 
