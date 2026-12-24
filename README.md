@@ -110,15 +110,14 @@ To save more, in **Tweaks**: turn off *Foreground blur*, lower *Density*, or rai
 
 ## Widgets
 
-Tick them in the Widgets column of the menu. They all have the same size and line up
-on a grid, which leaves out the clock, the search bar and the top sites. They fill it
-from the bottom left corner, then on the right, then in the middle; a widget with no
-place left is hidden.
+Tick them in the Widgets column of the menu. They stack up in columns, which leave out
+the clock, the search bar and the top sites: from the bottom left corner first, then on
+the right, then in the middle. A widget with no place left is hidden.
 
 Drag a widget to move it: hold any part of it that isn't a button, a field or the
-chart. The free places light up, and it goes to the nearest one. The other widgets
-never move, and each one keeps its place in the next tabs. They all hide when the
-window is small (under 700 px wide or 460 px high).
+chart. The free places light up, and it goes to the nearest one, right against its
+neighbours. The others stay where they are, and each one keeps its place in the next
+tabs. They all hide when the window is small (under 700 px wide or 460 px high).
 
 | Widget | What it shows |
 | --- | --- |

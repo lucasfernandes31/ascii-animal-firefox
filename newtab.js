@@ -927,7 +927,7 @@ const DEFAULTS = {
   backgrounds: {}, // animal id → background id picked by the user; the others have their own (see ANIMALS)
   stocks: DEFAULT_STOCKS, // [{ symbol, name }], the stocks of the Widgets menu (see widgets.js)
   widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
-  widgetPos: {}, // widget id → id of its place in the grid (see widgets.js)
+  widgetPos: {}, // widget id → its place: column and height (see widgets.js)
   weatherPlace: null, // { name, country, lat, lon } for the weather widget
 };
 

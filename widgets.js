@@ -391,8 +391,7 @@ function drawChart(canvas, q, col, hoverCol) {
   const cssW = (canvas.parentElement && canvas.parentElement.clientWidth) || 210; // not laid out yet
   const cp = Math.max(2, Math.round(2 * dpr)); // one cell = 2 CSS pixels
   const cols = Math.max(20, Math.floor((cssW * dpr) / cp));
-  const cssH = (canvas.parentElement && canvas.parentElement.clientHeight) || 50;
-  const rows = Math.max(8, Math.floor((cssH * dpr) / cp));
+  const rows = Math.floor((50 * dpr) / cp);
   canvas.width = cols * cp;
   canvas.height = rows * cp;
   canvas.style.width = `${(cols * cp) / dpr}px`;
@@ -483,6 +482,7 @@ function mountStock(W) {
   const name = h("div", { class: "w-sub" });
   const price = h("span", { class: "w-big" });
   const change = h("span", { class: "w-change" });
+  const priceRow = h("div", { class: "w-price-row" }, price, change);
   const canvas = h("canvas", { class: "w-chart", "aria-hidden": "true" });
   const updated = h("span", { class: "w-faint w-updated" });
   const note = h("p", { class: "w-note", hidden: true });
@@ -494,7 +494,7 @@ function mountStock(W) {
     { class: "widget widget-stock", "data-widget": W.id, "aria-label": `${W.label} stock price` },
     h("header", { class: "w-head" }, h("span", { class: "w-title", text: W.label }), status),
     name,
-    h("div", { class: "w-price-row" }, price, change),
+    priceRow,
     h("div", { class: "w-chart-box" }, canvas),
     h("footer", { class: "w-foot" }, h("div", { class: "w-ranges", role: "group", "aria-label": "Chart range" }, rangeButtons), updated),
     note,
@@ -533,6 +533,11 @@ function mountStock(W) {
     }
     change.classList.toggle("up", up);
     change.classList.toggle("down", !up);
+    // a long price stays on one line: without the period first, then in smaller type
+    for (const fit of ["", " tight", " tight small"]) {
+      priceRow.className = `w-price-row${fit}`;
+      if (priceRow.scrollWidth <= priceRow.clientWidth) break;
+    }
     const open = marketOpen(q);
     status.textContent = open ? "Open" : "Closed";
     status.classList.toggle("open", open);
@@ -878,7 +883,7 @@ function mountWeather(W) {
     place.textContent = p ? `${p.name} ✎` : "";
     place.hidden = !p;
     form.hidden = !(editing || !p);
-    body.hidden = !p || !data || editing;
+    body.hidden = !p || !data;
     if (!p) {
       showNote(note.hidden || note.textContent.startsWith("Pick") ? "Pick a city for the forecast." : note.textContent);
       return;
@@ -1141,6 +1146,7 @@ function mountNotes(W) {
     el,
     wake: load,
     sleep: flush,
+    shrink: () => (area.style.height = ""), // undo a manual resize
     destroy: () => {
       flush();
       if (local && ext.storage.onChanged) ext.storage.onChanged.removeListener(onChange);
@@ -1194,24 +1200,19 @@ function setShownWidgets(ids) {
   saveSettings();
 }
 
-// keep one place for each widget shown, and one widget for each place
+// A place is a column (see widgetColumns) and a distance from the bottom of the window,
+// like "l0:194". Version 1.14.0 had row numbers there instead: they still give the order.
 function cleanWidgetPos(raw, shown) {
   const pos = {};
   if (!raw || typeof raw !== "object") return pos;
-  const taken = new Set();
-  for (const id of shown) {
-    const place = raw[id];
-    if (typeof place !== "string" || !/^[lmr]\d{1,2}:\d{1,2}$/.test(place) || taken.has(place)) continue;
-    taken.add(place);
-    pos[id] = place;
-  }
+  for (const id of shown) if (typeof raw[id] === "string" && /^[lmr]\d{1,2}:\d{1,4}$/.test(raw[id])) pos[id] = raw[id];
   return pos;
 }
 
 let widgetRoot = null;
 let drag = null; // the widget being moved: { id, el, … }
-const mountedWidgets = new Map(); // id → { el, place, wake, sleep, sync, redraw, destroy }
-// place the widgets again when the row of top sites changes size
+const mountedWidgets = new Map(); // id → { el, place, wake, sleep, sync, redraw, shrink, destroy }
+// place the widgets again when one of them, or the row of top sites, changes size
 const sizeWatch = new ResizeObserver(() => layoutWidgets());
 
 // show the widgets that are on, in list order, without moving the others
@@ -1224,6 +1225,7 @@ function syncWidgets() {
     if (want.includes(id)) continue;
     if (drag && drag.id === id) stopDrag();
     m.destroy();
+    sizeWatch.unobserve(m.el);
     m.el.remove();
     mountedWidgets.delete(id);
   }
@@ -1240,70 +1242,112 @@ function syncWidgets() {
       mountedWidgets.set(W.id, made);
       makeDraggable(W.id, made.el);
       widgetRoot.insertBefore(made.el, next ? mountedWidgets.get(next.id).el : null);
-      if (made.redraw) made.redraw(); // now that it has its real size
+      sizeWatch.observe(made.el);
+      if (made.redraw) made.redraw(); // now that it has its real width
     } catch (err) {
       console.error(`The ${W.id} widget failed`, err); // the rest of the page works without it
     }
   }
   layoutWidgets();
+  // from now on, the new ones have a place too
+  for (const [id, m] of mountedWidgets) if (m.place && !settings.widgetPos[id]) settings.widgetPos = cleanWidgetPos({ ...settings.widgetPos, [id]: m.place }, settings.widgets);
 }
 
 const WIDGET_WIDTH = 236; // as in newtab.css
-const WIDGET_HEIGHT = 208;
 const WIDGET_GAP = 8;
 const WIDGET_EDGE = 14; // from the edges of the window
 const WIDGET_TOP = 56; // under the top bar
 
-// The places for widgets: a grid that starts from the bottom of the window, without
-// the cells that would cover the clock, the search bar or the top sites. They come in
-// the order they fill up: columns on the left, then on the right, then the rows between
-// them. An id is the side (l, r or m for the middle), the column and the row.
-function widgetPlaces() {
+// The columns where widgets stack up, in the order they fill up: on the left (l0, l1…),
+// on the right (r0…), then in the middle (m0…). `zones` are the heights they can use,
+// as [from, to] from the bottom of the window: in the middle, the clock, the search bar
+// and the top sites are left out. `boxes` are the widgets already there.
+function widgetColumns() {
   const comp = $("composer").getBoundingClientRect();
   const nav = $("shortcuts").getBoundingClientRect();
-  const clear = { left: comp.left - 12, right: comp.right + 12, top: $("clock").getBoundingClientRect().top - 12, bottom: (nav.height ? nav.bottom : comp.bottom) + 12 };
   const across = WIDGET_WIDTH + WIDGET_GAP;
-  const down = WIDGET_HEIGHT + WIDGET_GAP;
   const fit = (width) => Math.max(0, Math.floor((width + WIDGET_GAP) / across));
-  const beside = fit(clear.left - WIDGET_EDGE); // the same on both sides: the search bar is centred
+  const beside = fit(comp.left - 12 - WIDGET_EDGE); // the same on both sides: the search bar is centred
   const between = window.innerWidth - 2 * WIDGET_EDGE - 2 * beside * across;
   const middle = fit(between);
   const middleLeft = WIDGET_EDGE + beside * across + Math.round((between - middle * across + WIDGET_GAP) / 2);
-  const rows = Math.max(0, Math.floor((window.innerHeight - WIDGET_EDGE - WIDGET_TOP + WIDGET_GAP) / down));
+  const ceiling = window.innerHeight - WIDGET_TOP;
+  const under = Math.floor(window.innerHeight - (nav.height ? nav.bottom : comp.bottom) - 12);
+  const over = Math.ceil(window.innerHeight - $("clock").getBoundingClientRect().top + 12);
 
-  const places = [];
-  const add = (side, n, row, left) => {
-    const top = window.innerHeight - WIDGET_EDGE - WIDGET_HEIGHT - row * down;
-    if (left < clear.right && left + WIDGET_WIDTH > clear.left && top < clear.bottom && top + WIDGET_HEIGHT > clear.top) return;
-    places.push({ id: `${side}${n}:${row}`, left, top });
-  };
-  for (let n = 0; n < beside; n++) for (let row = 0; row < rows; row++) add("l", n, row, WIDGET_EDGE + n * across);
-  for (let n = 0; n < beside; n++) for (let row = 0; row < rows; row++) add("r", n, row, window.innerWidth - WIDGET_EDGE - WIDGET_WIDTH - n * across);
-  for (let row = 0; row < rows; row++) for (let n = 0; n < middle; n++) add("m", n, row, middleLeft + n * across);
-  return places;
+  const columns = [];
+  const add = (id, left, zones) => columns.push({ id, left, zones: zones.filter(([from, to]) => to > from), boxes: [] });
+  for (let n = 0; n < beside; n++) add(`l${n}`, WIDGET_EDGE + n * across, [[WIDGET_EDGE, ceiling]]);
+  for (let n = 0; n < beside; n++) add(`r${n}`, window.innerWidth - WIDGET_EDGE - WIDGET_WIDTH - n * across, [[WIDGET_EDGE, ceiling]]);
+  for (let n = 0; n < middle; n++) add(`m${n}`, middleLeft + n * across, [[WIDGET_EDGE, under], [over, ceiling]]);
+  return columns;
 }
 
-// Each widget goes to its own place. The ones without a place yet, or whose place isn't
-// in a window of this size, take the first free ones, and hide if there is none.
+// the heights still free in a column where a widget this high fits, from the bottom up
+function freeSpans(column, height) {
+  let spans = column.zones;
+  for (const box of column.boxes) {
+    spans = spans.flatMap(([from, to]) => {
+      if (box.to + WIDGET_GAP <= from || box.from - WIDGET_GAP >= to) return [[from, to]];
+      return [
+        [from, box.from - WIDGET_GAP],
+        [box.to + WIDGET_GAP, to],
+      ];
+    });
+  }
+  return spans.filter(([from, to]) => to - from >= height);
+}
+
+// Each widget goes to its own place, or just over the one below when that one has grown.
+// Those without a place yet, or whose place isn't in a window of this size, take the
+// first free one, and hide if there is none.
 function layoutWidgets() {
   if (!widgetRoot || drag) return; // dropping the widget lays them out
-  const free = new Map(widgetPlaces().map((p) => [p.id, p]));
-  const put = (m, place) => {
-    m.place = place ? place.id : "";
-    m.el.classList.toggle("no-room", !place);
-    if (!place) return;
-    free.delete(place.id);
-    placeAt(m.el, place.left, place.top);
+  const columns = widgetColumns();
+  const put = (m, column, from) => {
+    const height = m.el.offsetHeight;
+    m.place = column ? `${column.id}:${from}` : "";
+    m.el.classList.toggle("no-room", !column);
+    if (!column) return;
+    column.boxes.push({ from, to: from + height });
+    placeAt(m.el, column.left, window.innerHeight - from - height);
   };
-  const homeless = [];
+
+  const homeless = new Set();
+  const settled = [];
   for (const id of settings.widgets) {
     const m = mountedWidgets.get(id);
     if (!m) continue;
-    const own = free.get(settings.widgetPos[id]);
-    if (own) put(m, own);
-    else homeless.push(m);
+    const [name, from] = (settings.widgetPos[id] || "").split(":");
+    const column = columns.find((c) => c.id === name);
+    if (column) settled.push({ m, column, from: Number(from) });
+    else homeless.add(m);
   }
-  for (const m of homeless) put(m, free.values().next().value);
+  settled.sort((a, b) => a.from - b.from); // from the bottom up
+  for (const { m, column, from } of settled) {
+    const height = m.el.offsetHeight;
+    const near = freeSpans(column, height).map(([lo, hi]) => clamp(from, lo, hi - height));
+    if (near.length) put(m, column, near.reduce((a, b) => (Math.abs(b - from) < Math.abs(a - from) ? b : a)));
+    else homeless.add(m);
+  }
+
+  // the sides one column after the other, then the lowest place in the middle
+  const firstFree = (height) => {
+    const free = columns.map((column) => ({ column, span: freeSpans(column, height)[0] })).filter((f) => f.span);
+    const middle = free.filter((f) => f.column.id[0] === "m").sort((a, b) => a.span[0] - b.span[0]);
+    return free.find((f) => f.column.id[0] !== "m") || middle[0];
+  };
+  for (const id of settings.widgets) {
+    const m = mountedWidgets.get(id);
+    if (!m || !homeless.has(m)) continue;
+    let spot = firstFree(m.el.offsetHeight);
+    if (!spot && m.shrink) {
+      m.shrink();
+      spot = firstFree(m.el.offsetHeight);
+    }
+    if (spot) put(m, spot.column, spot.span[0]);
+    else put(m, null);
+  }
 }
 
 function placeAt(el, left, top) {
@@ -1312,10 +1356,11 @@ function placeAt(el, left, top) {
 }
 
 // Remember where every widget is, so that moving, adding or removing one leaves the
-// others alone. One that is only away from its place in a small window keeps it.
+// others alone. One that is only away from its column in a small window keeps its place.
 function pinWidgets() {
   const pos = { ...settings.widgetPos };
-  for (const [id, m] of mountedWidgets) if (m.place && !pos[id]) pos[id] = m.place;
+  const column = (place) => place.split(":")[0];
+  for (const [id, m] of mountedWidgets) if (m.place && (!pos[id] || column(pos[id]) === column(m.place))) pos[id] = m.place;
   settings.widgetPos = cleanWidgetPos(pos, settings.widgets);
 }
 
@@ -1331,10 +1376,26 @@ function makeDraggable(id, el) {
   el.querySelector(".w-head").title = "Drag to move";
 
   function lift() {
-    const taken = new Set([...mountedWidgets.values()].filter((m) => m.el !== el).map((m) => m.place));
-    drag.places = widgetPlaces().filter((p) => !taken.has(p.id));
+    const height = el.offsetHeight;
+    const columns = widgetColumns();
+    for (const m of mountedWidgets.values()) {
+      if (m.el === el || !m.place) continue;
+      const [name, from] = m.place.split(":");
+      const column = columns.find((c) => c.id === name);
+      if (column) column.boxes.push({ from: Number(from), to: Number(from) + m.el.offsetHeight });
+    }
+    // in each free space, as many places as fit, one on top of the other
+    drag.places = [];
+    for (const column of columns) {
+      for (const [lo, hi] of freeSpans(column, height)) {
+        for (let from = lo; from + height <= hi; from += height + WIDGET_GAP) {
+          drag.places.push({ id: `${column.id}:${from}`, left: column.left, top: window.innerHeight - from - height });
+        }
+      }
+    }
     drag.marks = drag.places.map((p) => {
       const mark = h("div", { class: "w-place-mark", "aria-hidden": "true" });
+      mark.style.height = `${height}px`;
       placeAt(mark, p.left, p.top);
       return mark;
     });
@@ -1356,7 +1417,7 @@ function makeDraggable(id, el) {
       lift();
     }
     const left = clamp(drag.left + dx, 0, Math.max(0, window.innerWidth - WIDGET_WIDTH));
-    const top = clamp(drag.top + dy, 0, Math.max(0, window.innerHeight - WIDGET_HEIGHT));
+    const top = clamp(drag.top + dy, 0, Math.max(0, window.innerHeight - el.offsetHeight));
     placeAt(el, left, top);
     const far = (p) => Math.hypot(p.left - left, p.top - top);
     drag.target = drag.places.reduce((best, p) => (best && far(best) <= far(p) ? best : p), null);
@@ -1391,7 +1452,7 @@ function setupWidgets() {
       } else if (m.wake) m.wake();
     }
   });
-  // charts are drawn for a pixel density, and for a size they don't have while hidden
+  // charts are drawn for a pixel density, and for a width they don't have while hidden
   const look = () => `${window.devicePixelRatio} ${widgetRoot.offsetWidth > 0}`;
   let drawn = look();
   window.addEventListener("resize", () => {
