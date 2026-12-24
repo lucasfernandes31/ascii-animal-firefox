@@ -53,8 +53,11 @@ function writeLocal(key, value) {
   }
 }
 
-function cacheGet(key) {
-  return readLocal(WIDGET_CACHE_KEY, {})[key] || null;
+// `isValid` checks the data: the cache may come from an older version of the
+// extension, with other fields in it
+function cacheGet(key, isValid) {
+  const c = readLocal(WIDGET_CACHE_KEY, {})[key];
+  return c && typeof c.at === "number" && c.data && isValid(c.data) ? c : null;
 }
 
 function cachePut(key, data) {
@@ -356,6 +359,8 @@ function parseQuote(json, range) {
   };
 }
 
+const isQuote = (q) => typeof q.price === "number" && Array.isArray(q.points) && q.points.every(Array.isArray);
+
 const marketOpen = (q) => q.start > 0 && Date.now() / 1000 >= q.start && Date.now() / 1000 < q.end;
 
 // The chart is drawn in cells, like the animals: a line with a soft area
@@ -527,7 +532,7 @@ function mountStock(W) {
 
   async function refresh(force) {
     clearTimeout(timer);
-    const cached = cacheGet(cacheKey());
+    const cached = cacheGet(cacheKey(), isQuote);
     if (cached && (!q || q.range !== range || cached.at > (q.at || 0))) {
       q = { ...cached.data, at: cached.at };
       render();
@@ -621,6 +626,8 @@ function parseWeather(j) {
     days: d.time.slice(0, 4).map((t, i) => ({ date: String(t), code: d.weather_code[i], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i] })),
   };
 }
+
+const isForecast = (d) => typeof d.temp === "number" && Array.isArray(d.days) && d.days.every((x) => x && typeof x.date === "string");
 
 const deg = (v) => (typeof v === "number" && Number.isFinite(v) ? `${Math.round(v)}°` : "–");
 
@@ -735,7 +742,7 @@ function mountWeather(W) {
     const p = settings.weatherPlace;
     if (!p) return render();
     const key = `weather:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
-    const cached = cacheGet(key);
+    const cached = cacheGet(key, isForecast);
     if (cached) data = cached.data;
     render();
     if (cached && !force && Date.now() - cached.at < 14 * 60e3) return schedule();
@@ -1000,10 +1007,14 @@ function syncWidgets() {
       continue;
     }
     const next = WIDGETS.slice(WIDGETS.indexOf(W) + 1).find((w) => mountedWidgets.has(w.id));
-    const made = W.mount(W);
-    mountedWidgets.set(W.id, made);
-    widgetRoot.insertBefore(made.el, next ? mountedWidgets.get(next.id).el : null);
-    if (made.redraw) made.redraw(); // now that it has its real width
+    try {
+      const made = W.mount(W);
+      mountedWidgets.set(W.id, made);
+      widgetRoot.insertBefore(made.el, next ? mountedWidgets.get(next.id).el : null);
+      if (made.redraw) made.redraw(); // now that it has its real width
+    } catch (err) {
+      console.error(`The ${W.id} widget failed`, err); // the rest of the page works without it
+    }
   }
   layoutWidgets();
 }
