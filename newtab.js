@@ -914,6 +914,7 @@ const DEFAULTS = {
   scare: 1,
   tune: defaultTune(),
   backgrounds: {}, // animal id → background id; animals without an entry have none
+  stocks: DEFAULT_STOCKS, // [{ symbol, name }], the stocks of the Widgets menu (see widgets.js)
   widgets: [], // ids of the widgets shown around the search bar (see widgets.js)
   widgetPos: {}, // widget id → { x, y } for the widgets moved by hand (see widgets.js)
   weatherPlace: null, // { name, country, lat, lon } for the weather widget
@@ -960,8 +961,9 @@ function sanitizeSettings(raw) {
   }
   s.name = s.name.slice(0, 40);
   s.backgrounds = orderBackgrounds(raw.backgrounds);
-  s.widgets = orderWidgets(raw.widgets);
-  s.widgetPos = cleanWidgetPos(raw.widgetPos);
+  s.stocks = cleanStocks(raw.stocks);
+  s.widgets = orderWidgets(raw.widgets, s.stocks);
+  s.widgetPos = cleanWidgetPos(raw.widgetPos, s.stocks);
   s.weatherPlace = cleanPlace(raw.weatherPlace);
   if (!ANIMAL_BY_ID[s.animal]) s.animal = DEFAULTS.animal;
 
@@ -3085,11 +3087,13 @@ function drawAnimalIcon(A) {
 // One column of the menu: a listbox of options, each with a small pixel icon.
 // `selected()` gives the current option's id (with `multi`, the list of ids
 // that are on) and `pick(id)` applies a choice; `onChange()` runs after each.
-function makeListbox({ list, items, idPrefix, icon, selected, pick, onChange, multi = false }) {
+// `remove(id)` takes an item marked `removable` off the list.
+function makeListbox({ list, items, idPrefix, icon, selected, pick, onChange, remove, multi = false }) {
   let active = 0;
+  let options = [];
   const isOn = (id) => (multi ? selected().includes(id) : id === selected());
 
-  const options = items.map((item, n) => {
+  const makeOption = (item, n) => {
     const li = document.createElement("li");
     li.id = `${idPrefix}-${item.id}`;
     li.setAttribute("role", "option");
@@ -3099,15 +3103,42 @@ function makeListbox({ list, items, idPrefix, icon, selected, pick, onChange, mu
     li.append(document.createElement("canvas"), label);
     li.addEventListener("pointermove", () => setActive(n, false));
     li.addEventListener("click", () => choose(n));
-    list.append(li);
+    if (item.removable) {
+      const x = document.createElement("span"); // not a button: the keyboard has Delete
+      x.className = "option-remove";
+      x.title = `Remove ${item.label} from the list`;
+      x.setAttribute("aria-hidden", "true");
+      x.textContent = "×";
+      x.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        drop(n);
+      });
+      li.append(x);
+    }
     return li;
-  });
+  };
+
+  // replace the options, when they aren't the same ones
+  function setItems(next) {
+    if (options.length && next.map((it) => it.id).join() === items.map((it) => it.id).join()) return;
+    items = next;
+    options = items.map(makeOption);
+    list.replaceChildren(...options);
+    active = Math.min(active, options.length - 1);
+    paintIcons();
+  }
+
+  function drop(n) {
+    if (!remove || !items[n].removable) return;
+    remove(items[n].id);
+    onChange();
+  }
 
   // (re)draw the icons for the current pixel density
   function paintIcons() {
     items.forEach((item, n) => options[n].firstChild.replaceWith(icon(item)));
   }
-  paintIcons();
+  setItems(items);
 
   function setActive(n, scroll = true) {
     active = (n + options.length) % options.length;
@@ -3129,6 +3160,7 @@ function makeListbox({ list, items, idPrefix, icon, selected, pick, onChange, mu
     else if (k === "Home") setActive(0);
     else if (k === "End") setActive(options.length - 1);
     else if (k === "Enter" || k === " ") choose(active);
+    else if (k === "Delete" && remove) drop(active);
     else return false;
     return true;
   }
@@ -3141,7 +3173,7 @@ function makeListbox({ list, items, idPrefix, icon, selected, pick, onChange, mu
     if (n >= 0) setActive(n, scroll);
   }
 
-  return { list, sync, paintIcons, onKey };
+  return { list, sync, setItems, paintIcons, onKey };
 }
 
 // The burger menu in the top left corner: animals, the background for the
@@ -3171,15 +3203,17 @@ function setupMenu() {
   });
   const widgets = makeListbox({
     list: $("widgetList"),
-    items: WIDGETS,
+    items: allWidgets(settings.stocks),
     idPrefix: "widget-option",
     icon: drawWidgetIcon,
     selected: () => settings.widgets,
     pick: toggleWidget,
+    remove: removeStock,
     onChange: syncAll,
     multi: true,
   });
   const columns = [animals, backgrounds, widgets];
+  setupStockSearch(syncAll);
 
   const isOpen = () => !panel.hidden;
 
@@ -3233,6 +3267,7 @@ function setupMenu() {
   function syncAll(scroll) {
     animals.sync(scroll === true);
     backgrounds.sync(scroll === true);
+    widgets.setItems(allWidgets(settings.stocks));
     widgets.sync(false);
     $("bgFor").textContent = ANIMAL_BY_ID[current].label;
     syncTweaks();
@@ -3375,7 +3410,7 @@ function buildTweaks() {
     if (ev.detail === 0) toggle.focus();
   });
   $("tweaksReset").addEventListener("click", () => {
-    const keep = { name: settings.name, animal: settings.animal, random: settings.random, backgrounds: settings.backgrounds, widgets: settings.widgets, widgetPos: settings.widgetPos, weatherPlace: settings.weatherPlace };
+    const keep = { name: settings.name, animal: settings.animal, random: settings.random, backgrounds: settings.backgrounds, stocks: settings.stocks, widgets: settings.widgets, widgetPos: settings.widgetPos, weatherPlace: settings.weatherPlace };
     settings = { ...structuredClone(DEFAULTS), ...keep };
     saveSettings();
     resize();

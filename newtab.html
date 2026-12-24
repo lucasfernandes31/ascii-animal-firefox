@@ -29,8 +29,11 @@
             <h2 class="menu-heading" id="bgHeading">Background <span class="menu-for">· <span id="bgFor"></span></span></h2>
             <ul class="menu-list" id="bgList" role="listbox" aria-labelledby="bgHeading" tabindex="0"></ul>
           </section>
-          <section class="menu-section">
+          <section class="menu-section menu-widgets">
             <h2 class="menu-heading" id="widgetHeading">Widgets</h2>
+            <input class="w-input stock-search" id="stockSearch" type="text" maxlength="60" placeholder="Add a stock, fund, crypto…" aria-label="Search for a stock to add" role="combobox" aria-expanded="false" aria-controls="stockResults" aria-autocomplete="list" autocomplete="off" spellcheck="false" />
+            <ul class="menu-list stock-results" id="stockResults" role="listbox" aria-label="Stocks found" hidden></ul>
+            <p class="w-note stock-note" id="stockNote" aria-live="polite" hidden></p>
             <ul class="menu-list" id="widgetList" role="listbox" aria-labelledby="widgetHeading" aria-multiselectable="true" tabindex="0"></ul>
           </section>
         </div>

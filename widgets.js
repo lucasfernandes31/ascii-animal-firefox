@@ -338,30 +338,46 @@ const STOCK_RANGES = [
   { id: "1y", label: "1Y", query: "range=1y&interval=1d", span: "1 year", daily: true },
 ];
 
+const MINOR_CURRENCIES = { GBp: "GBP", GBX: "GBP", ZAc: "ZAR", ILA: "ILS" };
+
 function parseQuote(json, range) {
   const r = json && json.chart && json.chart.result && json.chart.result[0];
   const m = r && r.meta;
+  // London, Johannesburg and Tel Aviv quote in hundredths of the currency
+  const minor = m && MINOR_CURRENCIES[m.currency];
+  const unit = minor ? 100 : 1;
   if (!m || typeof m.regularMarketPrice !== "number") throw new Error("no quote in the answer");
   const ts = r.timestamp || [];
   const closes = (r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close) || [];
   const points = [];
-  for (let i = 0; i < ts.length; i++) if (typeof closes[i] === "number" && Number.isFinite(closes[i])) points.push([ts[i], closes[i]]);
+  for (let i = 0; i < ts.length; i++) if (typeof closes[i] === "number" && Number.isFinite(closes[i])) points.push([ts[i], closes[i] / unit]);
   // the latest trade can be newer than the last 5 minute bar
-  if (range === "1d" && m.regularMarketTime && points.length && m.regularMarketTime > points[points.length - 1][0]) points.push([m.regularMarketTime, m.regularMarketPrice]);
+  if (range === "1d" && m.regularMarketTime && points.length && m.regularMarketTime > points[points.length - 1][0]) points.push([m.regularMarketTime, m.regularMarketPrice / unit]);
   const period = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || {};
   const prev = typeof m.chartPreviousClose === "number" ? m.chartPreviousClose : typeof m.previousClose === "number" ? m.previousClose : null;
+  const price = m.regularMarketPrice / unit;
+  // an index is a number of points, not an amount
+  const currency = m.instrumentType === "INDEX" ? "" : minor || (/^[A-Z]{3}$/.test(m.currency) ? m.currency : "");
   return {
     symbol: String(m.symbol || ""),
     name: String(m.longName || m.shortName || m.symbol || ""),
-    currency: /^[A-Z]{3}$/.test(m.currency) ? m.currency : "EUR",
-    price: m.regularMarketPrice,
-    prev,
+    currency,
+    digits: priceDigits(price, currency, minor ? 4 : m.priceHint),
+    price,
+    prev: prev === null ? null : prev / unit,
     time: m.regularMarketTime || 0,
     start: period.start || 0,
     end: period.end || 0,
     range,
     points,
   };
+}
+
+// Digits after the decimal point: small prices are quoted to the tenth of a cent on
+// Euronext, exchange rates to 4 digits, and some cryptos are worth far less than a cent.
+function priceDigits(price, currency, hint) {
+  if (price > 0 && price < 0.01) return Math.min(12, Math.ceil(-Math.log10(price)) + 2);
+  return Math.max(currency === "EUR" && price < 100 ? 3 : 2, Number.isInteger(hint) ? Math.min(hint, 6) : 0);
 }
 
 const isQuote = (q) => typeof q.price === "number" && Array.isArray(q.points) && q.points.every(Array.isArray);
@@ -483,14 +499,14 @@ function mountStock(W) {
     note,
   );
   name.textContent = W.title;
-  el.title = "Quotes from Yahoo Finance; Euronext prices may be delayed by about 15 minutes";
+  el.title = "Quotes from Yahoo Finance; prices may be delayed by about 15 minutes";
 
   const cacheKey = () => `quote:${W.symbol}:${range}`;
 
-  // small prices are quoted to the tenth of a cent on Euronext
-  function money(v) {
-    const digits = Math.abs(v) < 100 ? 3 : 2;
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: q ? q.currency : "EUR", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+  function money(v, options) {
+    const digits = q.digits ?? priceDigits(q.price, q.currency); // no digits in the cache of older versions
+    const style = q.currency ? { style: "currency", currency: q.currency } : {};
+    return new Intl.NumberFormat(undefined, { ...style, minimumFractionDigits: digits, maximumFractionDigits: digits, ...options }).format(v);
   }
 
   function render() {
@@ -512,7 +528,7 @@ function mountStock(W) {
     if (q.prev) {
       const pct = new Intl.NumberFormat(undefined, { style: "percent", signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(diff / q.prev);
       change.append(`${up ? "▲" : "▼"} ${pct}`, h("span", { class: "w-faint", text: ` ${span}` }));
-      change.title = `${new Intl.NumberFormat(undefined, { style: "currency", currency: q.currency, signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(diff)} (${span})`;
+      change.title = `${money(diff, { signDisplay: "always" })} (${span})`;
     }
     change.classList.toggle("up", up);
     change.classList.toggle("down", !up);
@@ -620,6 +636,151 @@ function mountStock(W) {
     redraw: render,
     destroy: () => clearTimeout(timer),
   };
+}
+
+/* ---------- the stocks to choose from ---------- */
+
+const DEFAULT_STOCKS = [
+  { symbol: "DCAM.PA", name: "Amundi PEA Monde (MSCI World)" },
+  { symbol: "WPEA.PA", name: "iShares MSCI World Swap PEA" },
+];
+const MAX_STOCKS = 20; // the settings have to fit in Firefox Sync
+const STOCK_IDS = { "DCAM.PA": "dcam", "WPEA.PA": "wpea" }; // ids already in the settings of older versions
+const STOCK_COLORS = [UP, [96, 190, 250], [251, 146, 60], [192, 132, 252], [250, 204, 21], [244, 114, 182]];
+
+const isSymbol = (v) => typeof v === "string" && /^[\w.^=&-]{1,24}$/.test(v);
+
+// a list that was never saved gives the default one; an emptied list stays empty
+function cleanStocks(raw) {
+  if (!Array.isArray(raw)) return structuredClone(DEFAULT_STOCKS);
+  const stocks = new Map();
+  for (const s of raw) {
+    if (!s || !isSymbol(s.symbol) || stocks.has(s.symbol) || stocks.size >= MAX_STOCKS) continue;
+    stocks.set(s.symbol, { symbol: s.symbol, name: typeof s.name === "string" && s.name ? s.name.slice(0, 80) : s.symbol });
+  }
+  return [...stocks.values()];
+}
+
+const stockId = (symbol) => STOCK_IDS[symbol] || `stock:${symbol}`;
+
+// add a stock to the menu, and show it
+function addStock(stock) {
+  settings.stocks = cleanStocks([...settings.stocks, stock]);
+  settings.widgets = orderWidgets([...settings.widgets, stockId(stock.symbol)], settings.stocks);
+  saveSettings();
+}
+
+function removeStock(id) {
+  const gone = settings.stocks.find((s) => stockId(s.symbol) === id);
+  if (!gone) return;
+  settings.stocks = settings.stocks.filter((s) => s !== gone);
+  settings.widgets = orderWidgets(settings.widgets, settings.stocks);
+  settings.widgetPos = cleanWidgetPos(settings.widgetPos, settings.stocks);
+  saveSettings();
+  const cache = readLocal(WIDGET_CACHE_KEY, {});
+  for (const r of STOCK_RANGES) delete cache[`quote:${gone.symbol}:${r.id}`];
+  writeLocal(WIDGET_CACHE_KEY, cache);
+}
+
+async function searchStocks(query) {
+  const json = await getJSON(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=8&newsCount=0`);
+  const quotes = (json && Array.isArray(json.quotes) && json.quotes) || [];
+  return quotes
+    .filter((r) => r && isSymbol(r.symbol) && r.isYahooFinance !== false)
+    .map((r) => ({ symbol: r.symbol, name: String(r.longname || r.shortname || r.symbol), about: [r.symbol, r.exchDisp, r.typeDisp].filter(Boolean).join(" · ") }));
+}
+
+// The search field over the Widgets column. Its results take the place of the list
+// of widgets until one is picked or the field is emptied.
+function setupStockSearch(onChange) {
+  const input = $("stockSearch");
+  const results = $("stockResults");
+  const note = $("stockNote");
+  let hits = [];
+  let active = 0;
+  let timer = 0;
+  let asked = 0; // number of the last search: the answers to older ones are dropped
+
+  function show(found, text = "", action) {
+    hits = found;
+    results.replaceChildren(
+      ...hits.map((s, n) =>
+        h(
+          "li",
+          { role: "option", id: `stock-hit-${n}`, class: "stock-hit", title: s.name, onpointermove: () => setActive(n), onclick: () => choose(n) },
+          h("span", { text: s.name }),
+          h("span", { class: "w-faint", text: s.about }),
+        ),
+      ),
+    );
+    results.hidden = !hits.length;
+    input.setAttribute("aria-expanded", String(!!hits.length));
+    $("widgetList").hidden = !!hits.length;
+    note.textContent = text;
+    note.hidden = !text;
+    if (action) note.append(" ", h("button", { type: "button", class: "w-link", text: action.label, onclick: action.run }));
+    if (hits.length) setActive(0);
+    else input.removeAttribute("aria-activedescendant");
+  }
+
+  function setActive(n) {
+    active = (n + hits.length) % hits.length;
+    [...results.children].forEach((li, i) => {
+      li.classList.toggle("active", i === active);
+      li.setAttribute("aria-selected", String(i === active));
+    });
+    input.setAttribute("aria-activedescendant", `stock-hit-${active}`);
+    results.children[active].scrollIntoView({ block: "nearest" });
+  }
+
+  function clear() {
+    clearTimeout(timer);
+    asked++;
+    input.value = "";
+    show([]);
+  }
+
+  function choose(n) {
+    const { symbol, name } = hits[n];
+    if (settings.stocks.length >= MAX_STOCKS && !settings.stocks.some((s) => s.symbol === symbol)) {
+      return show([], `The list is full (${MAX_STOCKS} stocks): remove one first.`);
+    }
+    addStock({ symbol, name });
+    clear();
+    onChange();
+  }
+
+  async function search() {
+    clearTimeout(timer);
+    const mine = ++asked;
+    const query = input.value.trim();
+    if (!query) return show([]);
+    const allowed = await hasPermissions({ origins: STOCK_ORIGINS });
+    if (mine !== asked) return;
+    if (!allowed) return show([], "Firefox needs your OK to search Yahoo Finance.", { label: "Allow", run: openGrantPage });
+    try {
+      const found = await searchStocks(query);
+      if (mine === asked) show(found, found.length ? "" : `Nothing found for “${query}”.`);
+    } catch {
+      if (mine === asked) show([], "Couldn't reach Yahoo Finance.", { label: "Retry", run: search });
+    }
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    asked++;
+    if (!input.value.trim()) return show([]);
+    timer = setTimeout(search, 300); // once the typing pauses
+  });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.isComposing) return;
+    if (ev.key === "Escape" && input.value) clear();
+    else if (ev.key === "Enter") hits.length ? choose(active) : search();
+    else if (hits.length && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) setActive(active + (ev.key === "ArrowDown" ? 1 : -1));
+    else return;
+    ev.preventDefault();
+    ev.stopPropagation(); // Escape would close the menu
+  });
 }
 
 /* ---------- weather ---------- */
@@ -992,14 +1153,25 @@ function mountNotes(W) {
 
 /* ---------- the list, and where they go on the page ---------- */
 
-const WIDGETS = [
-  { id: "dcam", label: "DCAM.PA", title: "Amundi PEA Monde (MSCI World)", symbol: "DCAM.PA", mount: mountStock, pixel: chartIcon(UP) },
-  { id: "wpea", label: "WPEA.PA", title: "iShares MSCI World Swap PEA", symbol: "WPEA.PA", mount: mountStock, pixel: chartIcon([96, 190, 250]) },
+const OTHER_WIDGETS = [
   { id: "weather", label: "Weather", title: "Weather for a city, from Open-Meteo", mount: mountWeather, pixel: (x, y) => weatherShape("partly", x, y) },
   { id: "calendar", label: "Calendar", title: "This month", mount: mountCalendar, pixel: calendarIcon },
   { id: "notes", label: "Notes", title: "A note kept in this browser", mount: mountNotes, pixel: notesIcon },
 ];
-const WIDGET_BY_ID = Object.fromEntries(WIDGETS.map((w) => [w.id, w]));
+
+// every widget of the menu, in order: the stocks picked by the user, then the others
+function allWidgets(stocks) {
+  const stockWidgets = stocks.map(({ symbol, name }, n) => ({
+    id: stockId(symbol),
+    label: symbol,
+    title: name,
+    symbol,
+    removable: true,
+    mount: mountStock,
+    pixel: chartIcon(STOCK_COLORS[n % STOCK_COLORS.length]),
+  }));
+  return [...stockWidgets, ...OTHER_WIDGETS];
+}
 
 function drawWidgetIcon(W) {
   const { canvas, px, cells } = iconCanvas();
@@ -1007,25 +1179,25 @@ function drawWidgetIcon(W) {
   return canvas;
 }
 
-function orderWidgets(raw) {
-  return Array.isArray(raw) ? WIDGETS.filter((w) => raw.includes(w.id)).map((w) => w.id) : [];
+function orderWidgets(raw, stocks) {
+  return Array.isArray(raw) ? allWidgets(stocks).filter((w) => raw.includes(w.id)).map((w) => w.id) : [];
 }
 
 function toggleWidget(id) {
   const on = new Set(settings.widgets);
   if (on.has(id)) on.delete(id);
   else on.add(id);
-  settings.widgets = orderWidgets([...on]);
+  settings.widgets = orderWidgets([...on], settings.stocks);
   saveSettings();
 }
 
 // Positions are parts (0 to 1) of the free space in the window, so a widget put
 // against an edge stays there in a window or on a screen of another size.
-function cleanWidgetPos(raw) {
+function cleanWidgetPos(raw, stocks) {
   const pos = {};
   if (!raw || typeof raw !== "object") return pos;
   const part = (v) => typeof v === "number" && v >= 0 && v <= 1;
-  for (const { id } of WIDGETS) {
+  for (const { id } of allWidgets(stocks)) {
     const p = raw[id];
     if (p && part(p.x) && part(p.y)) pos[id] = { x: p.x, y: p.y };
   }
@@ -1044,6 +1216,7 @@ const sizeWatch = new ResizeObserver(() => layoutWidgets());
 function syncWidgets() {
   if (!widgetRoot) return;
   const want = settings.widgets;
+  const all = allWidgets(settings.stocks);
   for (const [id, m] of mountedWidgets) {
     if (want.includes(id)) continue;
     if (drag && drag.id === id) drag = null;
@@ -1052,14 +1225,14 @@ function syncWidgets() {
     m.el.remove();
     mountedWidgets.delete(id);
   }
-  for (const W of WIDGETS) {
+  for (const W of all) {
     if (!want.includes(W.id)) continue;
     const m = mountedWidgets.get(W.id);
     if (m) {
       if (m.sync) m.sync();
       continue;
     }
-    const next = WIDGETS.slice(WIDGETS.indexOf(W) + 1).find((w) => mountedWidgets.has(w.id));
+    const next = all.slice(all.indexOf(W) + 1).find((w) => mountedWidgets.has(w.id));
     try {
       const made = W.mount(W);
       mountedWidgets.set(W.id, made);
@@ -1126,7 +1299,7 @@ function layoutWidgets() {
     placeAt(el, left, top);
     columns = splitColumns(columns, { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight });
   }
-  for (const { id } of WIDGETS) {
+  for (const id of settings.widgets) {
     const m = mountedWidgets.get(id);
     if (!m || settings.widgetPos[id]) continue;
     const find = () => columns.find((c) => c.room >= m.el.offsetHeight);
@@ -1195,7 +1368,7 @@ function makeDraggable(id, el) {
       const part = (v, free) => (free > 0 ? clamp(v / free, 0, 1) : 0);
       const x = part(el.offsetLeft, window.innerWidth - el.offsetWidth);
       const y = part(el.offsetTop, window.innerHeight - el.offsetHeight);
-      settings.widgetPos = cleanWidgetPos({ ...settings.widgetPos, [id]: { x, y } });
+      settings.widgetPos = cleanWidgetPos({ ...settings.widgetPos, [id]: { x, y } }, settings.stocks);
       saveSettings();
     }
     layoutWidgets();

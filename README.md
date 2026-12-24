@@ -120,13 +120,17 @@ wide or 460 px high).
 
 | Widget | What it shows |
 | --- | --- |
-| DCAM.PA | Amundi PEA Monde (MSCI World): price, change, and a chart over 1 day, 1 week, 1 month or 1 year. Hover the chart for the price at that time or date. |
-| WPEA.PA | iShares MSCI World Swap PEA: the same. |
+| Stocks | One widget for each share, fund, index, currency or crypto you pick: price, change, and a chart over 1 day, 1 week, 1 month or 1 year. Hover the chart for the price at that time or date. |
 | Weather | The weather in a city of your choice: temperature, sky, feels like, wind, highs and lows, and the next 3 days. |
 | Calendar | The current month with week numbers. The arrows change month; click the title to come back to today. |
 | Notes | A notepad, saved as you type and shared between open tabs. |
 
-Quotes come from Yahoo Finance; Euronext prices may be about 15 minutes late. They
+To add a stock, type a name or a ticker in the field over the Widgets column, and
+pick a result: it joins the list, already ticked. DCAM.PA and WPEA.PA are there to
+start with, and the list holds up to 20. To take one off, use the `×` on its row, or
+`Delete` with the keyboard.
+
+Quotes come from Yahoo Finance; prices may be about 15 minutes late. They
 refresh every minute while the market is open, every 10 minutes otherwise, and only
 while the tab is visible. Weather comes from Open-Meteo and refreshes every
 15 minutes; when it can't, the widget says when its forecast is from.
@@ -149,7 +153,7 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
 | Plain background | Backgrounds to choose from (forest, meadow, pond, seabed, or none), remembered per animal |
-| None | Widgets: DCAM.PA and WPEA.PA quotes, weather, calendar, notes |
+| None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
 | None | Manifest: `gecko` id and data collection declaration (none, except the weather city, with consent), required by addons.mozilla.org |
 
 The "most visited sites" are those Firefox considers visited often enough: on a
@@ -160,10 +164,11 @@ new profile the row stays empty at first.
 No tracking: fonts and code ship with the extension. Settings are stored by
 Firefox, and the browsing history is only used locally to show the shortcuts.
 
-Widgets only make requests when they are turned on:
+Widgets only make requests when they are turned on, or when you search for a stock:
 
-- DCAM.PA and WPEA.PA ask Yahoo Finance (`query1.finance.yahoo.com`) for the
-  price. Only the fund's ticker is sent, without cookies.
+- Stocks ask Yahoo Finance (`query1.finance.yahoo.com`) for the price. Only the
+  ticker is sent, without cookies. The search for a stock sends what you type in its
+  field, once you pause.
 - Weather sends the chosen city to Open-Meteo, then its coordinates to get the
   forecast. Firefox asks for your consent before the first request, since this is
   location data. It asks on each device, even when the city comes from another one
