@@ -166,6 +166,7 @@ const ANIMALS = [
     phaseRate: 9,
     mode: "flow",
     hoverShy: true,
+    forages: true, // comes down on the flowers of the meadow
     hint: "Tap to scatter the butterflies",
     direction: 30,
     spread: 0.3,
@@ -175,9 +176,11 @@ const ANIMALS = [
       { wing: [92, 176, 255], inner: [38, 92, 200], edge: [16, 30, 70] },
       { wing: [42, 96, 236], inner: [20, 46, 140], edge: [10, 15, 46] },
     ],
-    prep(e) {
+    prep(e, sway, t) {
       const c = 0.5 + 0.5 * Math.cos(e.phase);
       e.f = 0.14 + 0.86 * Math.pow(c, 0.75);
+      // on a flower, the wings close over the body and open again slowly, to warm up
+      if (e.rest) e.f = lerp(e.f, 0.14 + 0.7 * sq(0.5 + 0.5 * Math.sin(t * 1.5 + e.seed)), e.rest);
     },
     wobble(e, t) {
       return 0.55 * Math.sin(t * 1.7 + e.seed * 5) + 0.25 * Math.sin(t * 3.3 + e.seed);
@@ -185,6 +188,9 @@ const ANIMALS = [
     sample(u, v, e) {
       const av = Math.abs(v);
       const P = e.pal;
+      // the proboscis, uncoiled to drink, and grains of pollen on the head and body
+      if (e.sip && av < 0.5 && u > 5.9 && u < 5.9 + 2.6 * e.sip) return hit([26, 20, 26]);
+      if (e.pollen && av < 1.5 && u > -4 && u < 6.2 && hash2(Math.floor(u * 1.1), Math.floor(v * 1.1), e.seed) < 0.42 * e.pollen) return hit(POLLEN);
       if (ell(u, v, 5.0, 0, 1.15, 1.0) < 1) return hit([30, 40, 72]);
       if (av < 0.7 && u > -5.2 && u < 4.4) return hit([38, 50, 88]);
       if (u > 5.8 && u < 9.3) {
@@ -1268,7 +1274,7 @@ const ripples = []; // tap feedback: { x, y, age, dur, maxR, chars, color }
 
 function scaleFor(e) {
   const far = 1 - settings.depth * 0.62;
-  return settings.size * (e.A.scale || 1) * lerp(far, 1.12, e.z) * (e.bokeh ? 1.7 : 1);
+  return settings.size * (e.A.scale || 1) * lerp(far, 1.12, e.z) * (e.bokeh ? 1.7 : 1) * (e.alt === undefined ? 1 : lerp(0.8, 1, e.alt)); // smaller when it comes down
 }
 
 function makeEntity(A, opts = {}) {
@@ -1834,10 +1840,10 @@ function paintMeadow(cols, rows, seed) {
   // patches of wild flowers, and a few loose ones
   for (const p of scatter(rnd, cols, rows, Math.max(2, Math.round(n / 320)), 2.5, 6.5, 0.9)) {
     const col = FLOWERS[p.seed % FLOWERS.length];
-    const dens = lerp(0.28, 0.5, p.pick);
+    const dens = lerp(0.14, 0.26, p.pick);
     eachCell(cols, rows, p.x, p.y, p.r * 1.2, (i, j, idx, dx, dy) => {
       const d = Math.hypot(dx, dy) / (p.r * (0.8 + 0.4 * vnoise(i * 0.3, j * 0.3, p.seed)));
-      if (d < 1 && hash2(i, j, p.seed) < dens * (1 - d * 0.7)) base[idx] = packRGB(col, 0.8 + 0.3 * hash2(i, j, p.seed + 1));
+      if (d < 1 && hash2(i, j, p.seed) < dens * (1 - d * 0.7)) base[idx] = packRGB(col, 0.5 + 0.2 * hash2(i, j, p.seed + 1));
     });
   }
   for (let k = Math.round(n / 220); k > 0; k--) base[(rnd() * n) | 0] = packRGB(FLOWERS[(rnd() * FLOWERS.length) | 0], 0.65);
@@ -1847,7 +1853,224 @@ function paintMeadow(cols, rows, seed) {
       if (Math.hypot(dx, dy) < b.r) base[idx] = packRGB([30, 54, 26], 0.75 + 0.45 * clamp(0.5 - (dx + dy) / (2.8 * b.r), 0, 1));
     });
   }
-  return { base };
+  return { base, flowers: plantFlowers(rnd, cols, rows), live: drawFlowers };
+}
+
+/* the flowers of the meadow, and the butterflies on them */
+
+const BLOOMS = [
+  { petal: [206, 206, 198], heart: [226, 178, 56], n: 8, core: 0.38 }, // daisy
+  { petal: [190, 88, 138], heart: [198, 104, 42], n: 10, core: 0.44 }, // coneflower
+  { petal: [98, 112, 212], heart: [58, 50, 128], n: 7, core: 0.32 }, // cornflower
+  { petal: [218, 168, 50], heart: [130, 70, 32], n: 6, core: 0.36 }, // tickseed
+];
+const POLLEN = [255, 216, 92];
+const SEEDHEAD = [112, 88, 58];
+// seconds from pollination: petals start to fall, seeds are ripe, seeds fly off
+const WILT_AT = 9;
+const SEED_AT = 14;
+const SOW_AT = 22;
+const GROW_TIME = 8; // from a sprout to an open flower
+
+function plantFlowers(rnd, cols, rows) {
+  const n = cols * rows;
+  // a kind of flower grows in patches
+  const patches = scatter(rnd, cols, rows, Math.max(3, Math.round(n / 1100)), 1, 2, 5);
+  return scatter(rnd, cols, rows, Math.round(n / 360), 3.1, 4.5, 1.35).map((f) => {
+    let near = null;
+    for (const p of patches) if (!near || Math.hypot(p.x - f.x, p.y - f.y) < Math.hypot(near.x - f.x, near.y - f.y)) near = p;
+    return { x: f.x, y: f.y, r: f.r, rot: f.rot, seed: f.seed, kind: near ? patches.indexOf(near) % BLOOMS.length : 0, born: -GROW_TIME, nectarAt: 0, pollinated: 0, guest: null };
+  });
+}
+
+// Once pollinated, a flower loses its petals, makes seeds, and they grow a new
+// flower of the same kind a little further.
+function sowFlower(sc, f) {
+  for (let q = 0; q < 6; q++) {
+    addParticle(2, f.x * R.cell, f.y * R.cell, rand(1, 6) * R.cell, rand(-4, 2) * R.cell, rand(1.6, 3), 0.5, pick("'`*·"), { col: [214, 210, 190], a: 2 });
+  }
+  for (let tries = 0; tries < 12; tries++) {
+    const a = rand(0, TAU);
+    const d = rand(6, 15);
+    const x = f.x + Math.cos(a) * d;
+    const y = f.y + Math.sin(a) * d;
+    if (x < 4 || y < 4 || x > R.cols - 4 || y > R.rows - 4) continue;
+    if (sc.flowers.some((o) => o !== f && Math.hypot(o.x - x, o.y - y) < (o.r + f.r) * 1.3)) continue;
+    f.x = x;
+    f.y = y;
+    break;
+  }
+  f.rot = rand(0, TAU);
+  f.born = simTime;
+  f.pollinated = 0;
+  f.nectarAt = 0;
+}
+
+function drawFlowers(sc, buf) {
+  const cols = R.cols;
+  for (const f of sc.flowers) {
+    const age = f.pollinated ? simTime - f.pollinated : 0;
+    if (age > SOW_AT) sowFlower(sc, f);
+    if (f.x > cols + 5 || f.y > R.rows + 5) continue;
+    const B = BLOOMS[f.kind];
+    const grown = clamp((simTime - f.born) / GROW_TIME, 0, 1);
+    const wilt = clamp((age - WILT_AT) / (SEED_AT - WILT_AT), 0, 1);
+    const r = f.r * (0.25 + 0.75 * grown) * (1 - 0.55 * wilt);
+    const petal = wilt ? mix(B.petal, SEEDHEAD, wilt) : grown < 0.5 ? mix([62, 104, 48], B.petal, grown * 2) : B.petal; // a bud is green
+    const heart = age ? mix(B.heart, SEEDHEAD, wilt) : B.heart;
+    const x = f.x + 0.3 * Math.sin(simTime * 0.9 + f.x * 0.2); // the breeze
+    const y = f.y;
+    if (wilt > 0 && wilt < 1 && Math.random() < 0.03) addParticle(2, x * R.cell, y * R.cell, rand(-3, 3) * R.cell, rand(0, 4) * R.cell, rand(0.8, 1.6), 0.3, pick("',`"), { col: B.petal, a: 2 });
+    eachCell(cols, R.rows, x, y, f.r + 1.6, (i, j, idx, dx, dy) => {
+      const d = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx) + f.rot;
+      const edge = r * (0.76 + 0.24 * Math.cos(a * B.n));
+      if (d < r * B.core || d < 0.6) {
+        // grains of pollen on the heart, until a butterfly has taken them
+        const dust = !wilt && grown === 1 && hash2(i, j, f.seed) < (simTime >= f.nectarAt ? 0.45 : 0.12);
+        buf[idx] = dust ? packRGB(POLLEN, 0.86) : packRGB(heart, 0.8);
+      } else if (d < edge) {
+        buf[idx] = packRGB(petal, 0.6 + 0.32 * clamp(0.5 - (dx + dy) / (2.4 * r), 0, 1) + 0.1 * (d / r));
+      } else if (Math.hypot(dx - 0.9, dy - 0.9) < r) {
+        buf[idx] = mixPacked(buf[idx], [5, 9, 6], 0.45); // its shadow
+      } else if (d < f.r + 1.3 && Math.cos(a * 3) > 0.72) {
+        buf[idx] = packRGB([46, 78, 38], 0.8); // leaves
+      }
+    });
+  }
+  // The shadow of a butterfly meets it as it comes down.
+  for (const e of entities) {
+    if (!e.A.forages) continue;
+    const k = scaleFor(e);
+    const drop = 1 + 8 * (e.alt ?? 1);
+    const c = Math.cos(e.heading);
+    const s = Math.sin(e.heading);
+    const long = 4.6 * k;
+    const wide = (1 + 8 * e.f) * k;
+    eachCell(cols, R.rows, e.x / R.cell + drop * 0.6, e.y / R.cell + drop, Math.max(long, wide), (i, j, idx, dx, dy) => {
+      if (sq((dx * c + dy * s) / long) + sq((dy * c - dx * s) / wide) < 1) buf[idx] = mixPacked(buf[idx], [3, 6, 4], 0.38 * e.fade);
+    });
+  }
+}
+
+const freeFlower = (f, e) => !f.guest || f.guest === e || f.guest.leaving || !f.guest.visit || f.guest.visit.f !== f;
+
+// A flower to visit: open, with nectar, close by, and not under a widget or the search
+// bar. Butterflies mostly keep to one kind of flower, about 85 visits out of 100.
+function chooseFlower(e, t) {
+  const x = e.x / R.cell;
+  const y = e.y / R.cell;
+  const loyal = e.lastKind !== undefined && Math.random() < 0.85;
+  const near = [];
+  for (const f of scene.flowers) {
+    if (f.x < 5 || f.y < 5 || f.x > R.cols - 6 || f.y > R.rows - 6) continue;
+    if (t < f.nectarAt || t - f.born < GROW_TIME || (f.pollinated && t - f.pollinated > 1) || !freeFlower(f, e)) continue;
+    if (loyal && f.kind !== e.lastKind) continue;
+    const d = Math.hypot(f.x - x, f.y - y);
+    if (d > 48 || (pointer.active && Math.hypot(f.x * R.cell - pointer.x, f.y * R.cell - pointer.y) < 150 * R.dpr)) continue;
+    const ahead = Math.cos(angleDiff(Math.atan2(f.y - y, f.x - x), e.heading));
+    near.push({ f, cost: d * (1.4 - 0.4 * ahead) });
+  }
+  near.sort((a, b) => a.cost - b.cost);
+  for (const { f } of near.slice(0, 4)) {
+    const over = document.elementFromPoint((f.x * R.cell) / R.dpr, (f.y * R.cell) / R.dpr);
+    if (!over || over === document.body || over === document.documentElement) return f;
+  }
+  return null;
+}
+
+// How a butterfly feeds: it flutters down to a flower, sits on it, uncoils its proboscis
+// to drink, and gets dusted with pollen, which it carries to the next flower. Returns
+// the pull towards the flower, "sit" while it is on one, or null when it just flies.
+function forage(e, t, dt, k, scare) {
+  const V = e.visit;
+  const gone = V && (V.scene !== scene || scare > 0 || (pointer.active && Math.hypot(e.x - pointer.x, e.y - pointer.y) < 80 * R.dpr));
+  const leave = (wait) => {
+    e.visit = null;
+    e.nextVisit = t + wait;
+  };
+  if (gone) leave(rand(3, 7));
+  e.nextVisit ??= t + rand(0.5, 9);
+  if (!e.visit && t >= e.nextVisit) {
+    const f = scene && scene.flowers ? chooseFlower(e, t) : null;
+    if (f) {
+      e.visit = { f, scene, since: t, sat: 0 };
+      f.guest = e;
+    } else e.nextVisit = t + rand(1, 3);
+  }
+
+  // up in the air, or down on the flower
+  const ease = (from, to, rate) => from + clamp(to - from, -rate * dt, rate * dt);
+  const v = e.visit;
+  const ch = Math.cos(e.heading);
+  const sh = Math.sin(e.heading);
+  const nose = 5.6 * k; // from the middle of the butterfly to the end of its proboscis, in cells
+  const fx = v ? v.f.x - e.x / R.cell - ch * nose : 0;
+  const fy = v ? v.f.y - e.y / R.cell - sh * nose : 0;
+  const d = Math.hypot(fx, fy);
+  e.alt = ease(e.alt ?? 1, !v ? 1 : v.sat ? 0 : clamp(d / 16, 0.12, 1), 0.9);
+  e.rest = ease(e.rest ?? 0, v && v.sat ? 1 : 0, 2.2);
+  e.sip = ease(e.sip ?? 0, v && v.sat && t > v.sat + 0.5 && t < v.until - 0.5 ? 1 : 0, 1.8);
+
+  // grains fall off along the way
+  if (!v || !v.sat) {
+    if (e.pollen > 0) {
+      e.pollen = Math.max(0, e.pollen - dt * 0.035);
+      if (Math.random() < dt * 2.2 * e.pollen) addParticle(2, e.x, e.y, rand(-1, 1) * R.cell, rand(1, 3) * R.cell, rand(0.9, 1.7), 0.6, pick("·.'"), { col: POLLEN, a: 2.2 });
+    }
+    if (!v) return null;
+  }
+
+  if (!v.sat) {
+    if (t - v.since > 16) {
+      leave(rand(2, 5)); // never got there
+      return null;
+    }
+    if (d < 1.3 && e.alt < 0.35) {
+      v.sat = t;
+      v.until = t + rand(4, 7.5);
+      v.dust = 0;
+    } else {
+      // an uneven, fluttering line, steadier close to the flower
+      const flutter = 0.75 * Math.sin(t * 2.6 + e.seed) * clamp((d - 4) / 14, 0, 1);
+      const a = Math.atan2(v.f.y - e.y / R.cell, v.f.x - e.x / R.cell) + flutter;
+      return { x: Math.cos(a), y: Math.sin(a), boost: clamp(d / 5, 0.45, 2.3), turn: 2.6 };
+    }
+  }
+
+  // on the flower
+  e.x += fx * R.cell * Math.min(1, dt * 4);
+  e.y += fy * R.cell * Math.min(1, dt * 4);
+  e.heading += 0.12 * Math.sin(t * 0.8 + e.seed) * dt;
+  e.vx = e.vy = 0;
+  e.sx = ch;
+  e.sy = sh;
+  e.boost = 0.6;
+  const f = v.f;
+  if (e.sip > 0.5) {
+    if (e.pollen > 0.05 && e.lastKind === f.kind && !f.pollinated && f !== e.lastFlower) {
+      // pollen from another flower of the same kind: this one will make seeds
+      f.pollinated = t;
+      addRipple(f.x * R.cell, f.y * R.cell, { dur: 1.3, maxR: 5, chars: "*·", color: POLLEN });
+    }
+    v.dust += dt * 5;
+    for (; v.dust >= 1; v.dust--) {
+      const a = rand(0, TAU);
+      const sp = rand(1.5, 5) * R.cell;
+      addParticle(2, f.x * R.cell + Math.cos(a) * R.cell, f.y * R.cell + Math.sin(a) * R.cell, Math.cos(a) * sp, Math.sin(a) * sp - R.cell, rand(0.8, 1.8), 0.25, pick("··.*'"), { col: POLLEN, a: 2.4 });
+    }
+    v.fed = true;
+  }
+  if (t >= v.until) {
+    if (v.fed) {
+      e.pollen = 1;
+      e.lastKind = f.kind;
+      e.lastFlower = f;
+      f.nectarAt = t + rand(15, 30); // time to make nectar again
+    }
+    leave(Math.random() < 0.65 ? rand(1, 2.5) : rand(7, 16)); // often a few flowers in a row
+  }
+  return "sit";
 }
 
 /* pond */
@@ -2614,6 +2837,16 @@ function step(dt) {
       crowd = 0;
     }
 
+    if (A.forages && !e.bokeh && !e.leaving) {
+      const visit = forage(e, t, dt, k, scare);
+      if (visit === "sit") continue;
+      if (visit) {
+        ({ x: dx, y: dy, boost } = visit);
+        turnMul = visit.turn;
+        crowd = 0;
+      }
+    }
+
     if (!e.bokeh && crowd > 0) {
       for (const o of entities) {
         if (o === e || o.leaving || Math.abs(o.z - e.z) > 0.35) continue;
@@ -2863,7 +3096,7 @@ function render(dt) {
   R.occ.fill(-1);
   glyphs.length = 0;
 
-  const sorted = entities.slice().sort((a, b) => a.z - b.z);
+  const sorted = entities.slice().sort((a, b) => a.z + (a.alt ?? 1) - b.z - (b.alt ?? 1)); // those on the ground first
   for (let n = 0; n < sorted.length; n++) {
     rasterize(sorted[n], n, buf, false);
     emitTrails(sorted[n], dt);

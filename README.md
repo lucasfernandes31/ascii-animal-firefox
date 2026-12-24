@@ -25,6 +25,10 @@ Firefox 140 or later is required.
   Over the forest, the fire sets the tree below alight, sometimes a few neighbours
   too: they burn slowly, smoke, then stay as ash until the next tab. Under the sea,
   dragons blow bubbles instead.
+- **Butterflies** come down to the flowers of the meadow. They sit with their wings
+  closing and opening, uncoil their proboscis to drink, and leave dusted with pollen.
+  As real ones do, they mostly go on to a flower of the same kind, and pollinate it: it
+  loses its petals, makes seeds, and a new flower grows nearby.
 - **Koi** come and eat when you click the water.
 - **Fish schools**: small fish of different colours swim in schools. Move the mouse
   close to a school and it follows the cursor, circling round it; click to scatter
