@@ -438,7 +438,7 @@ const ANIMALS = [
   {
     id: "cranes",
     label: "Crane",
-    background: "pond",
+    background: "sky",
     swatch: [214, 220, 238],
     icon: { angle: -90, phase: 1.4 }, // flying up, wings half spread (fully open hides the neck)
     scale: 1.15,
@@ -491,7 +491,7 @@ const ANIMALS = [
   {
     id: "crabs",
     label: "Crab",
-    background: "seabed",
+    background: "beach",
     swatch: [204, 82, 52],
     icon: { angle: -90, phase: 0, state: { open: 0.8 } }, // claws up and open
     scale: 1.2,
@@ -614,7 +614,7 @@ const ANIMALS = [
   {
     id: "fireflies",
     label: "Firefly",
-    background: "forest",
+    background: "glade",
     swatch: [222, 240, 96],
     icon: { angle: -90, phase: 0, state: { glow: 0.7, flap: 0.7 } }, // lit up, wings open
     radius: 7,
@@ -885,6 +885,75 @@ const ANIMALS = [
     },
     sample(u, v, e) {
       return ANIMAL_BY_ID.koi.sample(u, v, e);
+    },
+  },
+  {
+    id: "parrots",
+    label: "Parrot",
+    background: "sky",
+    swatch: [218, 48, 44],
+    icon: { angle: -90, phase: 0 }, // flying up, wings spread
+    radius: 14,
+    count: 8,
+    speed: 7,
+    turn: 1.1,
+    phaseRate: 8,
+    mode: "flow",
+    hint: "Tap to ruffle the parrots' feathers",
+    direction: 70,
+    spread: 0.3,
+    trail: { chars: "'`,", color: [230, 170, 90], life: 1.0, at: [[-12, 0]] },
+    // macaws: `body` also covers the shoulders, then come a band and the long feathers
+    variants: [
+      { body: [218, 48, 44], band: [246, 196, 56], flight: [44, 104, 214], tail: [196, 40, 44], tailEdge: [52, 96, 200], face: [236, 228, 214] },
+      { body: [40, 128, 222], band: [34, 100, 190], flight: [26, 66, 150], tail: [44, 124, 214], tailEdge: [246, 190, 56], face: [246, 200, 64] },
+      { body: [74, 176, 72], band: [222, 62, 52], flight: [36, 108, 196], tail: [206, 66, 54], tailEdge: [60, 130, 200], face: [228, 224, 206] },
+    ],
+    prep(e, sway, t) {
+      // a few quick wing beats, then a glide with the wings held open
+      const beat = 0.5 + 0.5 * Math.cos(e.phase);
+      const glide = e.scared > 0 ? 0 : clamp(Math.sin(t * 0.8 + e.seed) * 3 - 0.6, 0, 1);
+      e.f = lerp(0.3 + 0.7 * beat, 0.96, glide);
+      e.span = 2.5 + 8 * e.f;
+      e.speedMod = 1 + 0.15 * (1 - glide);
+    },
+    wobble(e, t) {
+      return 0.35 * Math.sin(t * 0.7 + e.seed * 3);
+    },
+    onScare(e) {
+      // a few feathers come loose and float off
+      if (e.bokeh || e.leaving) return;
+      for (let n = 0; n < 4; n++) {
+        const a = rand(0, TAU);
+        const sp = rand(3, 9) * R.cell;
+        addParticle(2, e.x, e.y, Math.cos(a) * sp, Math.sin(a) * sp, rand(1.4, 2.6), 0.3, pick("'`,~"), { col: pick([e.pal.body, e.pal.band, e.pal.flight]), a: 2.2 });
+      }
+    },
+    sample(u, v, e) {
+      const av = Math.abs(v);
+      const P = e.pal;
+      if (u > 8 && u < 10 && av < 0.8 * (10.4 - u) / 2.4) return hit(u > 9 ? [40, 38, 42] : [222, 208, 180]);
+      if (ell(u, v, 6.8, 0, 1.9, 1.5) < 1) return u > 6.7 && av > 0.65 ? hit(P.face) : hit(P.body, 1, 0.1);
+      if (ell(u, v, 2.0, 0, 4.4, 1.75) < 1) return hit(P.body, 1, 0.12, 0.88 + 0.24 * vnoise(u * 0.9 + 4, v * 0.9, e.seed));
+      // the long tail: a pair of streamers in the middle, blue at the sides
+      if (u < -1.2 && u > -13) {
+        const s = (-1.2 - u) / 11.8;
+        const hw = lerp(1.6, 0.35, s);
+        if (av < hw) return hit(av > hw * 0.6 && s < 0.7 ? P.tailEdge : P.tail, 1, 0, 1 - 0.2 * s);
+      }
+      if (av >= 1.2 && av < 1.2 + e.span) {
+        const w = av - 1.2;
+        const s = w / e.span;
+        const uf = 4.4 + 0.9 * s - 3.8 * s * s * s;
+        const ub = -0.6 - 1.9 * s + 3.4 * s * s * s;
+        if (u >= uf || u <= ub) return false;
+        const q = (uf - u) / (uf - ub);
+        if (q > 0.86 && ((w * 1.2) | 0) & 1) return false; // gaps between the feathers
+        const shade = 0.72 + 0.28 * e.f;
+        if (s > 0.8 || q > 0.62) return hit(P.flight, 1, 0.1, shade * (1.05 - 0.2 * q));
+        return hit(q > 0.42 ? P.band : P.body, 1, 0.12, shade);
+      }
+      return false;
     },
   },
 ];
@@ -1466,7 +1535,8 @@ function underwater() {
 // A background is painted once on the same cell grid as the animals and
 // copied under them every frame. Each animal comes with one, and remembers
 // the one picked instead.
-// The forest is the only live one: dragon fire burns its trees down to ash.
+// Some are alive: dragon fire burns the forest down to ash, `layers` of clouds or
+// mist drift over the scene, and `live` paints what moves on each frame.
 
 function mulberry32(a) {
   return () => {
@@ -1874,12 +1944,363 @@ function paintSeabed(cols, rows, seed) {
   return { base };
 }
 
+/* drifting clouds and mist */
+
+// vnoise that repeats every `per` steps across, so a layer can scroll for ever
+function tileNoise(x, y, per, s) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const sx = xf * xf * (3 - 2 * xf);
+  const sy = yf * yf * (3 - 2 * yf);
+  const x0 = xi % per;
+  const x1 = (xi + 1) % per;
+  return lerp(lerp(hash2(x0, yi, s), hash2(x1, yi, s), sx), lerp(hash2(x0, yi + 1, s), hash2(x1, yi + 1, s), sx), sy);
+}
+
+// A layer of clouds as wide as the scene, which wraps around. `size` is the width of
+// a cloud in cells, `from` and `to` the density where it starts and where it is full.
+function cloudLayer(cols, rows, seed, { size, flat, from, to, alpha, speed, dark, light }) {
+  const n = cols * rows;
+  const per = Math.max(2, Math.round(cols / size));
+  const sx = per / cols;
+  const sy = flat / size;
+  const density = new Float32Array(n);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      density[j * cols + i] =
+        tileNoise(i * sx, j * sy, per, seed) * 0.56 + tileNoise(i * sx * 2, j * sy * 2, per * 2, seed + 1) * 0.27 + tileNoise(i * sx * 5, j * sy * 5, per * 5, seed + 2) * 0.17;
+    }
+  }
+  const layer = { a: new Uint8Array(n), r: new Uint8Array(n), g: new Uint8Array(n), b: new Uint8Array(n), speed };
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const at = j * cols + i;
+      const d = density[at];
+      const q = clamp((d - from) / (to - from), 0, 1);
+      if (!q) continue;
+      // lit from the top left: bright where the cloud rises away from the light
+      const before = density[Math.max(0, j - 1) * cols + ((i + cols - 1) % cols)];
+      const after = density[Math.min(rows - 1, j + 1) * cols + ((i + 1) % cols)];
+      const c = mix(dark, light, clamp(0.45 + (after - before) * 3.2 + (d - to) * 1.4, 0, 1));
+      layer.a[at] = q * q * (3 - 2 * q) * alpha;
+      layer.r[at] = c[0];
+      layer.g[at] = c[1];
+      layer.b[at] = c[2];
+    }
+  }
+  return layer;
+}
+
+// Paint the layers over `sc.still`, moved along by the wind. Between two cells a cloud
+// fades from one to the next, so ten times a second is enough.
+function driftLayers(sc, cols, rows) {
+  if (sc.driftAt !== undefined && Math.abs(simTime - sc.driftAt) < 0.1) return;
+  sc.driftAt = simTime;
+  const w = sc.width;
+  for (let j = 0; j < rows; j++) {
+    const row = j * w;
+    for (let i = 0; i < cols; i++) sc.base[row + i] = sc.still[row + i];
+  }
+  for (const L of sc.layers) {
+    const off = (simTime * L.speed) % w;
+    const whole = Math.floor(off);
+    const f = off - whole;
+    for (let j = 0; j < rows; j++) {
+      const row = j * w;
+      for (let i = 0; i < cols; i++) {
+        let m = i - whole;
+        if (m < 0) m += w;
+        const n0 = row + m;
+        const n1 = m ? n0 - 1 : row + w - 1;
+        const a0 = L.a[n0] * (1 - f);
+        const a1 = L.a[n1] * f;
+        const a = a0 + a1;
+        if (a < 2) continue;
+        const p = sc.base[row + i];
+        const k = 255 - a;
+        const r = ((p & 255) * k + L.r[n0] * a0 + L.r[n1] * a1) / 255;
+        const g = (((p >>> 8) & 255) * k + L.g[n0] * a0 + L.g[n1] * a1) / 255;
+        const b = (((p >>> 16) & 255) * k + L.b[n0] * a0 + L.b[n1] * a1) / 255;
+        sc.base[row + i] = 0xff000000 | (b << 16) | (g << 8) | r;
+      }
+    }
+  }
+}
+
+function withLayers(base, cols, rows, layers, rest) {
+  const sc = { base, still: base.slice(), width: cols, layers, ...rest };
+  driftLayers(sc, cols, rows);
+  return sc;
+}
+
+/* sky */
+
+function paintSky(cols, rows, seed) {
+  const base = new Uint32Array(cols * rows);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) base[j * cols + i] = packRGB(mix([18, 38, 70], [30, 58, 94], vnoise(i * 0.03, j * 0.05, seed) * 0.8 + hash2(i, j, seed) * 0.2));
+  }
+  return withLayers(base, cols, rows, [
+    cloudLayer(cols, rows, seed + 10, { size: 30, flat: 1.9, from: 0.5, to: 0.72, alpha: 120, speed: 0.8, dark: [52, 74, 108], light: [82, 106, 140] }),
+    cloudLayer(cols, rows, seed + 20, { size: 38, flat: 1.7, from: 0.53, to: 0.62, alpha: 235, speed: 2.2, dark: [62, 78, 108], light: [128, 144, 168] }),
+  ]);
+}
+
+/* starry night */
+
+const STAR_COLORS = [
+  [226, 234, 255],
+  [190, 210, 255],
+  [255, 232, 196],
+];
+
+function paintNight(cols, rows, seed) {
+  const rnd = mulberry32(seed);
+  const n = cols * rows;
+  const base = new Uint32Array(n);
+  const slope = lerp(0.35, 0.6, rnd()) * (rnd() < 0.5 ? -1 : 1);
+  const still = []; // faint stars, painted for good
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      let c = mix([7, 9, 20], [13, 17, 36], vnoise(i * 0.04, j * 0.04, seed));
+      // the Milky Way: a ragged band across the sky, with dark lanes and more stars
+      const off = (j - rows * 0.5 - (i - cols * 0.5) * slope) / (rows * 0.24) + (vnoise(i * 0.05, j * 0.05, seed + 1) - 0.5) * 1.3;
+      const band = Math.exp(-off * off * 2.4) * (0.35 + 0.9 * vnoise(i * 0.12, j * 0.12, seed + 2));
+      c = mix(c, vnoise(i * 0.06, j * 0.06, seed + 3) > 0.5 ? [58, 52, 92] : [40, 58, 98], clamp(band * 0.75, 0, 0.8));
+      if (hash2(i, j, seed + 4) > 0.985 - band * 0.05) c = mix(c, [168, 180, 214], 0.25 + 0.4 * hash2(i, j, seed + 5));
+      base[j * cols + i] = packRGB(c);
+    }
+  }
+  // the moon, with its seas and craters
+  const moon = { x: cols * 0.77, y: rows * 0.19, r: Math.min(7, cols * 0.2) };
+  eachCell(cols, rows, moon.x, moon.y, moon.r * 2.6, (i, j, idx, dx, dy) => {
+    const d = Math.hypot(dx, dy) / moon.r;
+    if (d >= 1) {
+      base[idx] = mixPacked(base[idx], [120, 134, 176], 0.32 * sq(clamp((2.6 - d) / 1.6, 0, 1)));
+      return;
+    }
+    const k = 0.62 + 0.3 * clamp(0.5 - (dx + dy) / (2.6 * moon.r), 0, 1) - (vnoise(i * 0.42, j * 0.42, seed + 6) > 0.6 ? 0.16 : 0) - (d > 0.88 ? 0.1 : 0);
+    base[idx] = packRGB([212, 214, 208], k);
+  });
+  const stars = [];
+  for (let k = Math.round(n / 170); k > 0; k--) {
+    const i = (rnd() * cols) | 0;
+    const j = (rnd() * rows) | 0;
+    if (Math.hypot(i - moon.x, j - moon.y) < moon.r * 1.5) continue;
+    stars.push({ i, j, col: pick(STAR_COLORS), size: Math.pow(rnd(), 3), phase: rnd() * TAU, rate: lerp(0.6, 2.6, rnd()) });
+  }
+  return { base, stars, live: twinkle, shot: null, shotAt: simTime + rand(3, 8) };
+}
+
+// stars that flicker, and a shooting star now and then
+function twinkle(sc, buf) {
+  for (const s of sc.stars) {
+    if (s.i >= R.cols || s.j >= R.rows) continue;
+    const k = 0.5 + 0.5 * Math.sin(simTime * s.rate + s.phase);
+    const at = s.j * R.cols + s.i;
+    buf[at] = mixPacked(buf[at], s.col, (0.25 + 0.6 * s.size) * (0.35 + 0.65 * k));
+    if (s.size > 0.72) bgGlyphs.push(s.i, s.j - 1, ...s.col, 0.5 * k, "'", s.i, s.j + 1, ...s.col, 0.5 * k, ".", s.i - 1, s.j, ...s.col, 0.5 * k, "-", s.i + 1, s.j, ...s.col, 0.5 * k, "-");
+  }
+  if (!sc.shot && simTime > sc.shotAt) {
+    const a = rand(0.35, 0.75);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    sc.shot = { x: R.cols * (dir > 0 ? rand(0.05, 0.55) : rand(0.45, 0.95)), y: rand(0, R.rows * 0.35), dx: Math.cos(a) * dir, dy: Math.sin(a), at: simTime };
+  }
+  if (!sc.shot) return;
+  const age = simTime - sc.shot.at;
+  if (age > 1.1) {
+    sc.shot = null;
+    sc.shotAt = simTime + rand(7, 20);
+    return;
+  }
+  const head = age * 58;
+  const bright = Math.min(1, age * 8) * clamp((1.1 - age) / 0.4, 0, 1);
+  for (let q = 0; q < 16; q++) {
+    const i = Math.floor(sc.shot.x + sc.shot.dx * (head - q));
+    const j = Math.floor(sc.shot.y + sc.shot.dy * (head - q));
+    if (i < 0 || j < 0 || i >= R.cols || j >= R.rows) continue;
+    const at = j * R.cols + i;
+    buf[at] = mixPacked(buf[at], [236, 242, 255], bright * sq(1 - q / 16));
+  }
+}
+
+/* night glade */
+
+const GLOWS = [
+  [84, 226, 206],
+  [120, 190, 255],
+  [190, 140, 250],
+];
+
+function paintGlade(cols, rows, seed) {
+  const rnd = mulberry32(seed);
+  const n = cols * rows;
+  const base = new Uint32Array(n);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      let c = mix([8, 17, 20], [17, 34, 32], vnoise(i * 0.08, j * 0.08, seed) * 0.6 + vnoise(i * 0.35, j * 0.35, seed + 1) * 0.4);
+      // pools of moonlight on the grass
+      const moon = clamp((vnoise(i * 0.045, j * 0.06, seed + 2) - 0.56) * 4, 0, 1);
+      c = mix(c, [44, 70, 74], moon * 0.55);
+      const h = hash2(i, j, seed + 3);
+      if (h > 0.84) c = mix(c, [58, 92, 84], 0.2 + 0.25 * moon); // blades of grass
+      else if (h < 0.1) c = mix(c, [5, 10, 12], 0.5);
+      base[j * cols + i] = packRGB(c);
+    }
+  }
+  // dark trees stand around the glade
+  const edge = (x, y) => vnoise(x * 0.045, y * 0.045, seed + 4) > 0.56;
+  const trees = scatter(rnd, cols, rows, Math.round(n / 110), 2.6, 5.6, 0.74, edge);
+  for (const t of trees) {
+    t.kind = t.pick < 0.4 ? 1 : 0;
+    t.col = t.kind ? [14, 36, 40] : [20, 44, 40];
+    eachCell(cols, rows, t.x + t.r * 0.3, t.y + t.r * 0.3, t.r, (i, j, idx, dx, dy) => {
+      if (Math.hypot(dx, dy) < t.r * 0.95) base[idx] = mixPacked(base[idx], [2, 5, 8], 0.5);
+    });
+  }
+  for (const t of trees) {
+    eachCell(cols, rows, t.x, t.y, t.r * 1.2, (i, j, idx, dx, dy) => {
+      const c = crownColor(t, dx, dy);
+      if (c) base[idx] = packRGB(c);
+    });
+  }
+  // rings and clumps of glowing mushrooms
+  const caps = [];
+  for (const m of scatter(rnd, cols, rows, Math.max(1, Math.round(n / 850)), 1.5, 3.4, 2, (x, y) => !edge(x, y))) {
+    const glow = GLOWS[m.seed % GLOWS.length];
+    for (let k = 0, want = 3 + (m.seed % 4); k < want; k++) {
+      const a = m.rot + (k / want) * TAU + rnd() * 0.5;
+      const i = Math.floor(m.x + Math.cos(a) * m.r);
+      const j = Math.floor(m.y + Math.sin(a) * m.r);
+      if (i < 0 || j < 0 || i >= cols || j >= rows) continue;
+      base[j * cols + i] = packRGB(glow, 0.62);
+      caps.push({ i, j, glow, phase: m.rot + k * 0.5 });
+    }
+  }
+  return withLayers(
+    base,
+    cols,
+    rows,
+    [cloudLayer(cols, rows, seed + 30, { size: 46, flat: 2.6, from: 0.46, to: 0.78, alpha: 105, speed: 1.1, dark: [70, 98, 108], light: [104, 134, 142] })],
+    { caps, live: glowCaps },
+  );
+}
+
+// the mushrooms breathe light onto the grass around them
+function glowCaps(sc, buf) {
+  for (const m of sc.caps) {
+    const k = 0.55 + 0.45 * Math.sin(simTime * 1.1 + m.phase);
+    for (let dj = -2; dj <= 2; dj++) {
+      for (let di = -2; di <= 2; di++) {
+        const i = m.i + di;
+        const j = m.j + dj;
+        const d = Math.hypot(di, dj);
+        if (d > 2.4 || i < 0 || j < 0 || i >= R.cols || j >= R.rows) continue;
+        const at = j * R.cols + i;
+        buf[at] = mixPacked(buf[at], m.glow, d ? 0.2 * k * (1 - d / 2.6) : 0.35 + 0.5 * k);
+      }
+    }
+  }
+}
+
+/* beach */
+
+const SURF = 8; // how far a wave runs up the sand, in cells
+
+function paintBeach(cols, rows, seed) {
+  const rnd = mulberry32(seed);
+  const n = cols * rows;
+  const base = new Uint32Array(n);
+  // where the sea ends, for each column
+  const shore = new Float32Array(cols);
+  for (let i = 0; i < cols; i++) shore[i] = rows * 0.2 + (vnoise(i * 0.025, 1, seed) - 0.5) * rows * 0.16 + vnoise(i * 0.12, 5, seed) * 2.5;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      let c = mix([50, 44, 33], [70, 61, 45], vnoise(i * 0.07, j * 0.07, seed + 1) * 0.6 + vnoise(i * 0.4, j * 0.4, seed + 2) * 0.4);
+      const s = Math.sin(j * 0.55 + i * 0.14 + vnoise(i * 0.05, j * 0.05, seed + 3) * 7); // ridges left by the wind
+      if (s > 0.7) c = mix(c, [86, 76, 56], 0.3);
+      if (hash2(i, j, seed + 4) > 0.97) c = mix(c, [104, 94, 74], 0.5);
+      // damp sand along the sea
+      c = mix(c, [32, 30, 27], 0.62 * clamp(1.25 - (j - shore[i] - SURF * 0.75) / 5, 0, 1));
+      base[j * cols + i] = packRGB(c);
+    }
+  }
+  const dry = (x, y) => y > shore[clamp(x | 0, 0, cols - 1)] + SURF + 6;
+  // a couple of parasols, seen from above
+  for (const p of scatter(rnd, cols, rows, Math.max(1, Math.round(n / 7000)), 4.4, 5.6, 4, dry)) {
+    const col = p.seed % 2 ? [150, 62, 54] : [54, 98, 132];
+    eachCell(cols, rows, p.x + 2, p.y + 2, p.r, (i, j, idx, dx, dy) => {
+      if (Math.hypot(dx, dy) < p.r) base[idx] = mixPacked(base[idx], [10, 9, 10], 0.5);
+    });
+    eachCell(cols, rows, p.x, p.y, p.r, (i, j, idx, dx, dy) => {
+      const d = Math.hypot(dx, dy);
+      if (d >= p.r) return;
+      const panel = Math.floor(((Math.atan2(dy, dx) + p.rot + TAU) / TAU) * 8) & 1;
+      base[idx] = packRGB(d < 0.8 ? [170, 160, 140] : panel ? col : [158, 150, 136], 0.72 + 0.34 * clamp(0.5 - (dx + dy) / (2.6 * p.r), 0, 1));
+    });
+  }
+  // pebbles, shells and starfish
+  for (let k = Math.round(n / 170); k > 0; k--) {
+    const i = (rnd() * cols) | 0;
+    const j = (rnd() * rows) | 0;
+    if (j > shore[i] + SURF) base[j * cols + i] = packRGB(rnd() < 0.5 ? [128, 114, 98] : [84, 80, 76], 0.75 + 0.35 * rnd());
+  }
+  for (const st of scatter(rnd, cols, rows, Math.round(n / 1500), 1.6, 2.2, 3, dry)) {
+    eachCell(cols, rows, st.x, st.y, st.r, (i, j, idx, dx, dy) => {
+      const d = Math.hypot(dx, dy);
+      const arm = Math.abs(angleDiff(Math.atan2(dy, dx) * 5, st.rot * 5)) / 5;
+      if (d < st.r && arm * d < 0.55 * (1 - (d / st.r) * 0.6) + 0.2) base[idx] = packRGB([160, 84, 52], 0.9);
+    });
+  }
+  const swell = new Float32Array(n);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) swell[j * cols + i] = vnoise(i * 0.07, j * 0.07, seed + 5) * 7;
+  const sc = { base, shore, swell, width: cols, live: rollWaves };
+  // the sea at rest, for the menu icon
+  for (let i = 0; i < cols; i++) for (let j = 0; j < Math.min(rows, shore[i] + SURF * 0.6); j++) base[j * cols + i] = packRGB(j > shore[i] + SURF * 0.6 - 2 ? [120, 136, 138] : [18, 48, 62]);
+  return sc;
+}
+
+// waves run up the sand, leave a line of foam and slide back
+function rollWaves(sc, buf) {
+  const t = simTime;
+  const w = sc.width;
+  for (let i = 0; i < R.cols; i++) {
+    const lag = vnoise(i * 0.035, 3, 11) * 2.6;
+    const s = Math.sin(t * 0.6 - lag);
+    const line = sc.shore[i] + SURF * (0.5 + 0.38 * s + 0.12 * Math.sin(t * 1.7 + i * 0.11));
+    const last = Math.min(R.rows - 1, Math.floor(line));
+    for (let j = 0; j <= last; j++) {
+      const at = j * R.cols + i;
+      const deep = clamp((line - j) / 20, 0, 1);
+      let r = 38 - 27 * deep;
+      let g = 78 - 48 * deep;
+      let b = 88 - 40 * deep;
+      const crest = Math.sin(j * 0.62 - t * 1.1 + sc.swell[j * w + i]);
+      if (crest > 0.8) {
+        const k = (crest - 0.8) * 1.6;
+        r = lerp(r, 92, k);
+        g = lerp(g, 128, k);
+        b = lerp(b, 138, k);
+      }
+      // foam at the edge, thicker while the wave comes in
+      const foam = clamp(1 - (line - j) / (Math.cos(t * 0.6 - lag) > 0 ? 3.2 : 1.8), 0, 1) * (0.55 + 0.45 * hash2(i, j, (t * 3) | 0));
+      buf[at] = 0xff000000 | (lerp(b, 172, foam * 0.8) << 16) | (lerp(g, 168, foam * 0.8) << 8) | lerp(r, 156, foam * 0.8);
+    }
+  }
+}
+
 const BACKGROUNDS = [
   { id: "none", label: "No background" },
   { id: "forest", label: "Forest", paint: paintForest, iconSeed: 3 },
   { id: "meadow", label: "Meadow", paint: paintMeadow, iconSeed: 5 },
+  { id: "glade", label: "Night glade", paint: paintGlade, iconSeed: 8, iconStep: 2 },
   { id: "pond", label: "Pond", paint: paintPond, iconSeed: 2 },
   { id: "seabed", label: "Seabed", paint: paintSeabed, iconSeed: 4, underwater: true },
+  { id: "beach", label: "Beach", paint: paintBeach, iconSeed: 6, iconStep: 4 },
+  { id: "sky", label: "Sky", paint: paintSky, iconSeed: 7, iconStep: 5 },
+  { id: "night", label: "Starry night", paint: paintNight, iconSeed: 9, iconStep: 3 },
 ];
 const BACKGROUND_BY_ID = Object.fromEntries(BACKGROUNDS.map((b) => [b.id, b]));
 
@@ -1918,6 +2339,7 @@ function applyBackground() {
     sceneCache[B.id] = sc;
   }
   scene = sc;
+  if (sc.layers) sc.driftAt = undefined; // the window may show more of it than before
 }
 
 function setBackground(id) {
@@ -1934,8 +2356,10 @@ function paintScene(buf) {
     buf.fill(BG_PACKED);
     return;
   }
+  if (scene.layers) driftLayers(scene, R.cols, R.rows);
   for (let j = 0; j < R.rows; j++) buf.set(scene.base.subarray(j * scene.cols, j * scene.cols + R.cols), j * R.cols);
   if (scene.active) for (const t of scene.active) paintTree(scene, t, buf, false);
+  if (scene.live) scene.live(scene, buf);
   drawHaze(buf);
 }
 
@@ -3008,10 +3432,12 @@ function drawBackgroundIcon(B) {
     g.stroke();
     return canvas;
   }
-  const sc = B.paint(cells, cells, B.iconSeed);
+  // with `iconStep`, a wider view: one cell out of so many
+  const step = B.iconStep || 1;
+  const sc = B.paint(cells * step, cells * step, B.iconSeed);
   for (let j = 0; j < cells; j++) {
     for (let i = 0; i < cells; i++) {
-      const p = sc.base[j * cells + i];
+      const p = sc.base[j * step * cells * step + i * step];
       // a little brighter than in the scene, so the tiny tile reads
       const ch = (v) => Math.min(255, (v * 1.4) | 0);
       g.fillStyle = `rgb(${ch(p & 255)},${ch((p >>> 8) & 255)},${ch((p >>> 16) & 255)})`;
@@ -3508,9 +3934,10 @@ function isTyping(el) {
 function animalKey(ev) {
   const row = /^Digit(\d)$/.exec(ev.code);
   if (row) return Number(row[1]) || 10;
-  if (ev.code === "Minus") return 11; // the key after 0
+  if (ev.code === "Minus") return 11; // the two keys after 0
+  if (ev.code === "Equal") return 12;
   if (/^\d$/.test(ev.key)) return Number(ev.key) || 10; // number pad
-  return ev.key === "-" ? 11 : 0;
+  return ev.key === "-" ? 11 : ev.key === "=" ? 12 : 0;
 }
 
 async function boot() {

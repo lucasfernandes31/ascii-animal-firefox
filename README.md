@@ -5,8 +5,9 @@ A Firefox port of the Chrome extension
 by Pawan-webdeveloper (MIT licence, see `LICENSE`), with a few additions.
 
 It replaces the New Tab page with pixel and ASCII animals drifting around a search
-bar: butterflies, koi, jellyfish, dragonflies, frogs, cranes, crabs, and four
-animals added in this version: sea turtles, fireflies, dragons and schools of fish.
+bar: butterflies, koi, jellyfish, dragonflies, frogs, cranes, crabs, and five
+animals added in this version: sea turtles, fireflies, dragons, schools of fish and
+parrots.
 
 ![Butterflies around the search bar](docs/screenshots/butterflies.jpg)
 
@@ -14,10 +15,12 @@ Firefox 140 or later is required.
 
 ## Features
 
-- **11 animals**, picked from the burger menu (top left) or with the keyboard.
-- **Backgrounds** for each animal: forest, meadow, pond or seabed. Each animal
-  comes with the one that suits it (dragons over the forest, fish schools on the
-  seabed…) and remembers the one you pick instead, or none.
+- **12 animals**, picked from the burger menu (top left) or with the keyboard.
+- **Backgrounds** for each animal: forest, meadow, night glade, pond, seabed,
+  beach, sky or starry night. Clouds drift across the sky, waves roll up the beach,
+  mist and glowing mushrooms fill the glade, and stars shoot through the night. Each
+  animal comes with the one that suits it (dragons over the forest, cranes and parrots
+  in the sky…) and remembers the one you pick instead, or none.
 - **Dragons** breathe fire when you click them, and now and then snort a few sparks.
   Over the forest, the fire sets the tree below alight, sometimes a few neighbours
   too: they burn slowly, smoke, then stay as ash until the next tab. Under the sea,
@@ -76,7 +79,7 @@ the changes. The setting lives in *Settings > Home > New tabs*.
 
 | Key | Action |
 | --- | --- |
-| `1` to `9`, `0`, `-` | Switch animal (`0` is dragons, `-` is fish schools). On other keyboard layouts, the same places on the number row, without Shift: `&` to `à`, then `)` on a French one |
+| `1` to `9`, `0`, `-`, `=` | Switch animal (`0` is dragons, `-` is fish schools, `=` is parrots). On other keyboard layouts, the same places on the number row, without Shift: `&` to `à`, then `)` and `=` on a French one |
 | `/` | Focus the search bar |
 | `Enter` | Search with Firefox's default engine, or open the typed address (add a `/` to open an unusual one) |
 | `Esc` | Close the menu or the Tweaks panel |
@@ -148,12 +151,12 @@ widgets show an **Allow** button, and Firefox asks you to confirm.
 | Settings synced with the Google account | Settings synced with the Firefox account (`storage.sync`) |
 | Sliders styled with `::-webkit-slider-*` | Sliders styled with `::-moz-range-*` |
 | Frosted glass search bar on two lines, shortcuts inside it | Classic opaque search bar on one line, shortcuts below it |
-| 7 animals | 11: sea turtles (`8`), fireflies (`9`), dragons (`0`) and fish schools (`-`) added |
+| 7 animals | 12: sea turtles (`8`), fireflies (`9`), dragons (`0`), fish schools (`-`) and parrots (`=`) added |
 | Shortcuts: the page title if 22 characters or less, otherwise the address (`mail.google.com`) | The site name taken from the title ("Gmail", "YouTube"), without counters or email addresses |
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
-| Plain background | Backgrounds to choose from (forest, meadow, pond, seabed, or none), with a default one and your pick remembered for each animal |
+| Plain background | Backgrounds to choose from (forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
 | None | Manifest: `gecko` id and data collection declaration (none, except the weather city, with consent), required by addons.mozilla.org |
 
