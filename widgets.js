@@ -112,11 +112,16 @@ if (globalThis.browser && browser.permissions && browser.permissions.onAdded) {
   });
 }
 
+// "12 Mar"
+const dateText = (sec) => new Date(sec * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+// "3:45 PM" today, "Mon 3:45 PM" in the last days, the date before that
 function timeText(sec) {
   const d = new Date(sec * 1000);
   const now = new Date();
   const clock = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: !settings.clock24 });
   if (d.toDateString() === now.toDateString()) return clock;
+  if (now - d > 7 * 86400e3 || d.getDay() === now.getDay()) return dateText(sec);
   return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${clock}`;
 }
 
@@ -634,6 +639,7 @@ const deg = (v) => (typeof v === "number" && Number.isFinite(v) ? `${Math.round(
 function mountWeather(W) {
   let timer = 0;
   let data = null;
+  let dataAt = 0; // when it was fetched
   let placeKey = "";
   let editing = false;
 
@@ -688,9 +694,10 @@ function mountWeather(W) {
     render();
   });
 
-  function showNote(text) {
+  function showNote(text, action) {
     note.textContent = text;
     note.hidden = !text;
+    if (action) note.append(" ", h("button", { type: "button", class: "w-link", text: action.label, onclick: action.run }));
   }
 
   function render() {
@@ -743,14 +750,16 @@ function mountWeather(W) {
     if (!p) return render();
     const key = `weather:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
     const cached = cacheGet(key, isForecast);
-    if (cached) data = cached.data;
+    if (cached) {
+      data = cached.data;
+      dataAt = cached.at;
+    }
     render();
     if (cached && !force && Date.now() - cached.at < 14 * 60e3) return schedule();
     // the city can come from another device through Firefox Sync, so the
     // consent given there has to be asked for here too
     if (!(await hasPermissions(WEATHER_ACCESS))) {
-      showNote("The forecast needs your OK to send the city's position to Open-Meteo.");
-      note.append(" ", h("button", { type: "button", class: "w-link", text: "Allow", onclick: () => askPermissions(WEATHER_ACCESS) })); // a yes wakes the widgets (see onAdded)
+      showNote("The forecast needs your OK to send the city's position to Open-Meteo.", { label: "Allow", run: () => askPermissions(WEATHER_ACCESS) }); // a yes wakes the widgets (see onAdded)
       return render();
     }
     try {
@@ -758,10 +767,12 @@ function mountWeather(W) {
         `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4`,
       );
       data = parseWeather(j);
+      dataAt = Date.now();
       cachePut(key, data);
       showNote("");
     } catch {
-      if (!data) showNote("Couldn't load the forecast.");
+      // an old forecast is better than none, as long as it says so
+      showNote(data ? `Forecast from ${timeText(dataAt / 1000)} (couldn't refresh).` : "Couldn't load the forecast.", { label: "Retry", run: () => refresh(true) });
     }
     render();
     schedule();
