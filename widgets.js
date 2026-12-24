@@ -449,7 +449,7 @@ function mountStock(W) {
   let range = STOCK_RANGES.some((r) => r.id === (prefs[W.id] && prefs[W.id].range)) ? prefs[W.id].range : "1d";
   let q = null;
   let timer = 0;
-  let loading = false;
+  let loading = ""; // the range being fetched
   let chart = null;
 
   const status = h("span", { class: "w-status" });
@@ -533,26 +533,27 @@ function mountStock(W) {
       render();
     }
     const fresh = cached && Date.now() - cached.at < (marketOpen(cached.data) ? 55e3 : 9 * 60e3);
-    if ((fresh && !force) || loading) return schedule();
+    const want = range;
+    if ((fresh && !force) || loading === want) return schedule();
     if (!(await hasPermissions({ origins: STOCK_ORIGINS }))) {
       showNote("Firefox needs your OK to fetch stock prices.", { label: "Allow", run: allow });
       return render();
     }
-    loading = true;
+    if (want !== range) return; // another range was picked meanwhile, with its own refresh
+    loading = want;
     if (!q) render();
-    const want = range;
     try {
       const sel = STOCK_RANGES.find((r) => r.id === want);
       const data = parseQuote(await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(W.symbol)}?${sel.query}&includePrePost=false`), want);
       cachePut(`quote:${W.symbol}:${want}`, data);
-      if (want === range) {
-        q = { ...data, at: Date.now() };
-        showNote("");
-      }
+      if (want !== range) return;
+      q = { ...data, at: Date.now() };
+      showNote("");
     } catch {
+      if (want !== range) return;
       showNote(q ? "Offline: showing the last price." : "Couldn't load the price.", { label: "Retry", run: () => refresh(true) });
     } finally {
-      loading = false;
+      if (loading === want) loading = "";
     }
     render();
     schedule();
