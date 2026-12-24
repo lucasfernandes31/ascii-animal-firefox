@@ -2502,6 +2502,7 @@ const DRY_TIME = 13; // seconds for wet sand to dry
 const FOAM_TIME = 4.5; // seconds for the foam left on the sand to pop
 
 function paintBeach(cols, rows, seed) {
+  foamNet ||= makeFoamNet();
   const rnd = mulberry32(seed);
   const n = cols * rows;
   const base = new Uint32Array(n);
@@ -2550,17 +2551,68 @@ function paintBeach(cols, rows, seed) {
       const past = j - shore[i];
       if (past < SURF * 0.8) wet[j * cols + i] = 0.9 - 0.7 * clamp(past / (SURF * 0.8), 0, 1);
       // the menu shows the beach between two waves
-      if (past < 0) icon[j * cols + i] = packRGB([22, 62, 78]);
-      else if (past < 4) icon[j * cols + i] = packRGB([150, 164, 166]);
+      if (past < 0) icon[j * cols + i] = past < -10 ? SEA[1] : SEA[2];
+      else if (past < 4) icon[j * cols + i] = packRGB([160, 172, 172]);
       else if (past < 16) icon[j * cols + i] = packRGB([44, 39, 32]);
     }
   }
   return { base, icon, shore, wet, foam, seed, width: cols, waveAt: simTime, live: rollWaves };
 }
 
-// The waves come in one after the other. Out at sea each one is a swell that steepens
-// and breaks near the shore; then its water runs up the sand, slows down, and slides
-// back, leaving foam that pops and dark wet sand that dries little by little.
+// Cartoon foam is a net of white rings. The net is made once, as a square that tiles:
+// for each point, how far it is from the line between the two nearest ring centres.
+const NET = 128; // cells, a power of two
+const RING = 8; // average width of a ring, in cells
+let foamNet = null;
+
+function makeFoamNet() {
+  const n = NET / RING;
+  const net = new Float32Array(NET * NET);
+  for (let y = 0; y < NET; y++) {
+    for (let x = 0; x < NET; x++) {
+      const cx = Math.floor(x / RING);
+      const cy = Math.floor(y / RING);
+      let a = 9;
+      let b = 9;
+      for (let q = -1; q <= 1; q++) {
+        for (let p = -1; p <= 1; p++) {
+          const wx = (cx + p + n) % n;
+          const wy = (cy + q + n) % n;
+          const d = Math.hypot(cx + p + 0.15 + 0.7 * hash2(wx, wy, 41) - x / RING, cy + q + 0.15 + 0.7 * hash2(wx, wy, 42) - y / RING);
+          if (d < a) {
+            b = a;
+            a = d;
+          } else if (d < b) b = d;
+        }
+      }
+      net[y * NET + x] = b - a;
+    }
+  }
+  return net;
+}
+
+function foamAt(x, y) {
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const fx = x - i;
+  const fy = y - j;
+  const i0 = i & (NET - 1);
+  const i1 = (i + 1) & (NET - 1);
+  const j0 = (j & (NET - 1)) * NET;
+  const j1 = ((j + 1) & (NET - 1)) * NET;
+  return lerp(lerp(foamNet[j0 + i0], foamNet[j0 + i1], fx), lerp(foamNet[j1 + i0], foamNet[j1 + i1], fx), fy);
+}
+
+const FOAM = packRGB([216, 230, 230]);
+const SEA = [packRGB([9, 46, 88]), packRGB([13, 68, 114]), packRGB([24, 100, 136])]; // from the deep to the shallows
+const SWELL = packRGB([48, 134, 160]);
+const WET_SAND = [30, 27, 24];
+const WATER = [40, 130, 150];
+
+// The waves come in one after the other, drawn like a cartoon: flat colours and clean
+// white foam. Out at sea each one is a line that thickens and breaks near the shore; then
+// its water runs up the sand behind a round-edged band of foam, slows down, and slides
+// back, leaving a net of foam that thins out and dark wet sand that dries little by little.
 function rollWaves(sc, buf) {
   const t = simTime;
   const dt = clamp(t - sc.waveAt, 0, 0.3);
@@ -2568,7 +2620,6 @@ function rollWaves(sc, buf) {
   const w = sc.width;
   const drying = dt / DRY_TIME;
   const popping = dt / FOAM_TIME;
-  const tick = (t * 6) | 0;
   for (let i = 0; i < R.cols; i++) {
     const shore = sc.shore[i];
     const beat = t / WAVE_TIME - vnoise(i * 0.018, 3, sc.seed) * 0.5 + 100; // it doesn't reach the whole beach at once
@@ -2579,75 +2630,87 @@ function rollWaves(sc, buf) {
     const rising = q < 0.3;
     const x = rising ? 1 - q / 0.3 : (q - 0.3) / 0.7;
     const run = rising ? 1 - x * x : 1 - x * x * (3 - 2 * x);
-    const line = shore + SURF * force * run + 0.6 * Math.sin(i * 0.5 + wave) * run;
-    const end = Math.min(R.rows - 1, Math.ceil(shore + SURF + 2));
+    // the edge of the water is made of round lobes
+    const along = i * 0.24 + 2.4 * vnoise(i * 0.05, 8, sc.seed);
+    const line = shore + SURF * force * run + 0.8 * Math.abs(Math.sin(along)) + 2.2 * Math.abs(Math.sin(along * 0.8 + wave * 1.7)) * Math.min(1, run * 2);
+    const fresh = rising ? Math.min(1, q * 9) : clamp(1 - (q - 0.3) * 1.9, 0, 1); // 1 while the wave is at its strongest
+    const band = 1.1 + (1.5 + 1.2 * Math.abs(Math.sin(along * 1.3 + 2))) * fresh;
+    // a thinner line of foam follows it, further and further behind, with gaps
+    const second = vnoise(i * 0.1, wave * 5.3, sc.seed + 6) > 0.36 ? 0.75 * clamp(Math.min(q * 9 - 0.6, (0.8 - q) * 6), 0, 1) : 0;
+    const behind = band + 2.2 + 5 * q + 1.3 * Math.sin(along * 0.9 + wave * 2.1);
+    const end = Math.min(R.rows - 1, Math.ceil(shore + SURF + 4));
     for (let j = 0; j <= end; j++) {
       const at = j * R.cols + i;
       const idx = j * w + i;
       if (j > line) {
-        // the sand: darker while wet, with a sheen just after the water has left
+        // the sand: dark while wet, in flat steps as it dries
         const wet = (sc.wet[idx] = Math.max(0, sc.wet[idx] - drying));
         const left = (sc.foam[idx] = Math.max(0, sc.foam[idx] - popping));
-        if (wet > 0) buf[at] = mixPacked(buf[at], [27, 24, 21], 0.78 * Math.min(1, wet * 1.5));
-        if (wet > 0.82) buf[at] = mixPacked(buf[at], [84, 100, 110], (wet - 0.82) * 1.9);
-        if (left > 0 && hash2(i, j, wave) < left * 0.75) buf[at] = mixPacked(buf[at], [196, 204, 202], 0.25 + 0.55 * left);
+        if (left > vnoise(i * 0.17, j * 0.2, sc.seed + 5) && foamAt(i * 0.8, j * 1.1) < 0.14) buf[at] = FOAM;
+        else if (wet > 0) {
+          buf[at] = mixPacked(buf[at], WET_SAND, wet > 0.6 ? 0.8 : wet > 0.3 ? 0.55 : 0.28);
+          if (wet > 0.88) buf[at] = mixPacked(buf[at], WATER, 0.3); // a film of water still shines
+        }
         continue;
       }
       const depth = line - j; // from the edge of the water
       sc.wet[idx] = 1;
-      // foam stays where the edge passes; most of it at the highest point
-      sc.foam[idx] = depth < 1.6 ? (run > 0.93 ? 1 : 0.6 * hash2(i >> 1, j >> 1, wave)) : 0;
+      sc.foam[idx] = depth < band ? 0.4 + 0.6 * run : 0.45 * run;
 
-      let r;
-      let g;
-      let b;
-      let white = 0;
+      // the foam: the band at the edge, the line behind it, and a net that breaks up into
+      // curls further out
+      let white = depth < band || Math.abs(depth - behind) < second;
+      if (!white && depth < 20 && vnoise(i * 0.13, depth * 0.17 - t * 0.08 + 60, sc.seed + 8) < (1.15 - depth / 18) * (0.35 + 0.65 * fresh)) {
+        const sway = 1.2 * Math.sin(depth * 0.3 + t * 0.9) + 0.8 * Math.sin(i * 0.21 - t * 0.7);
+        white = foamAt(i * 0.8 + sway, depth * 1.1 + 40 - t * 0.5) < 0.15;
+      }
+      let c;
       if (j < shore) {
-        // the sea, clearer over the shallows
-        const deep = clamp((shore - j) / 26, 0, 1);
-        r = 34 - 24 * deep;
-        g = 86 - 50 * deep;
-        b = 100 - 42 * deep;
-        for (let m = 0; m < 3; m++) {
-          // behind each crest the water slopes down gently, in front it is steep and dark
-          const off = j - (shore - WAVE_GAP * (m + 1 - q)) - 1.6 * Math.sin(i * 0.09 + (wave + m) * 2.1);
-          const near = clamp(1 - (m + 1 - q) * 0.75, 0, 1); // 1 when it breaks
-          if (off > 0 && off < 3) {
-            const k = 0.5 * (1 - off / 3) * (0.4 + 0.6 * near);
-            r -= r * k;
-            g -= g * k;
-            b -= b * k;
-          } else if (off <= 0 && off > -6) {
-            const k = (1 + off / 6) * (0.22 + 0.4 * near);
-            r = lerp(r, 96, k);
-            g = lerp(g, 158, k);
-            b = lerp(b, 168, k);
-            if (near > 0.45 && off > -1 - 5 * near) white = Math.max(white, near * (1 + off / 7) * (0.55 + 0.6 * vnoise(i * 0.4, off * 0.5 + wave * 9, tick >> 1)));
-          }
+        const far = shore - j + 1.6 * Math.sin(i * 0.09 + t * 0.4);
+        c = SEA[far > 17 ? 0 : far > 7 ? 1 : 2];
+        for (let m = -1; m < 3 && !white; m++) {
+          // the wave that has just broken (-1) shrinks while its water runs up the sand
+          const fade = m < 0 ? 1 - q / 0.2 : 1;
+          if (fade <= 0) continue;
+          const away = m < 0 ? 0 : m + 1 - q; // 0 when it breaks
+          const off = shore - WAVE_GAP * away + 1.6 * Math.sin(i * 0.09 + (wave + m) * 2.1) - j;
+          const near = clamp(1 - away * 0.75, 0, 1);
+          // a few dashes out at sea, a thick band of foam near the shore
+          const curl = near > 0.4 ? (near - 0.4) * 5 * (0.65 + 0.35 * Math.abs(Math.sin(along * 1.1 + wave + m))) : 0;
+          const dash = vnoise(i * 0.08, (wave + m) * 4.1, sc.seed + 7) > 0.5 ? 0.9 : 0;
+          const thick = Math.max(curl, dash) * fade;
+          if (off >= 0 && off < thick) white = true;
+          else if (off >= 0 && off < thick + (1 + 2.6 * near) * fade) c = SWELL;
+          else if (off < 0 && off > -1.6 * fade) c = SEA[0]; // its shadow on the water in front
         }
       } else {
-        // a sheet of water over the sand, thinner towards its edge and as it slides back
-        const thick = clamp(depth / 9, 0, 1) * (0.45 + 0.55 * run) * 0.75 + 0.2;
-        const p = mixPacked(buf[at], [27, 24, 21], 0.7);
-        r = lerp(p & 255, 40, thick);
-        g = lerp((p >>> 8) & 255, 98, thick);
-        b = lerp((p >>> 16) & 255, 110, thick);
+        // a thin sheet of water over the sand
+        c = mixPacked(mixPacked(buf[at], WET_SAND, 0.7), WATER, depth > 7 ? 0.9 : 0.76);
       }
-      // a rim of foam, then a lace of it that stretches and thins out with the water
-      const rim = clamp(1 - depth / (rising ? 3.4 : 1.7), 0, 1);
-      if (rim > 0) white = Math.max(white, rim * (0.7 + 0.45 * hash2(i, j, tick)));
-      if (depth < 15 && q < 0.92) {
-        const lace = Math.abs(vnoise(i * 0.24, depth * 0.3 + wave * 11, sc.seed + 5) - 0.5) * 2;
-        const thread = clamp(1 - lace * (rising ? 3.2 : 5), 0, 1) * (1 - depth / 15) * (1 - q * 0.8);
-        white = Math.max(white, thread * 0.85);
-      }
-      if (white > 0) {
-        const k = Math.min(0.9, white);
-        r = lerp(r, 208, k);
-        g = lerp(g, 220, k);
-        b = lerp(b, 220, k);
-      }
-      buf[at] = 0xff000000 | (b << 16) | (g << 8) | r;
+      buf[at] = white ? FOAM : c;
+    }
+  }
+  drawCurls(sc, buf);
+}
+
+// On the open sea, small curved strokes of foam open up, drift, and close again.
+function drawCurls(sc, buf) {
+  const put = (x, y) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    if (i >= 0 && j >= 0 && i < R.cols && j < R.rows && j < sc.shore[i] - 6) buf[j * R.cols + i] = FOAM;
+  };
+  for (let gy = 0; gy < 5; gy++) {
+    for (let gx = 0; gx * 30 < R.cols; gx++) {
+      const beat = simTime / 5.5 + hash2(gx, gy, 51);
+      const turn = Math.floor(beat);
+      const p = beat - turn;
+      if (hash2(gx, gy, turn) > 0.7) continue; // none here this time
+      const x = (gx + hash2(gx, gy, turn + 1)) * 30 + p * 3;
+      const y = (gy + hash2(gx, gy, turn + 2)) * 9 + p * 2;
+      const open = Math.sin(p * Math.PI) * (4 + 4 * hash2(gx, gy, turn + 3));
+      for (let u = -open; u <= open; u++) put(x + u, y + 0.055 * u * u);
+      for (let u = -open * 0.5; u <= open * 0.4; u++) put(x + 2 + u, y + 3 + 0.08 * u * u);
     }
   }
 }
