@@ -48,7 +48,7 @@ Nothing at first. Each of these is off until you click its button and accept Fir
 
 - Stock prices: the ticker of the stocks you show, and what you type in the stock search, go to Yahoo Finance.
 - Weather: the city you type, then its position, go to Open-Meteo.
-- Search suggestions: what you type in the search bar goes to your default search engine (Google, Bing, DuckDuckGo, Ecosia or Qwant). Addresses, e-mail addresses and long texts are not sent, and in a private window nothing is sent while you type.
+- Search suggestions: what you type in the search bar goes to your default search engine (Google, Bing, DuckDuckGo, Ecosia or Qwant). Addresses, e-mail addresses and long texts are not sent.
 
 As with any search bar, the search itself goes to your search engine when you press Enter.
 
@@ -58,7 +58,7 @@ If you allow it, the search bar also suggests pages from your history and bookma
 
 You can take back any of these in about:addons, under Permissions and data.
 
-There are no ads, no tracking and no account. The code is open source, under the MIT licence.
+The extension doesn't run in private windows. There are no ads, no tracking and no account. The code is open source, under the MIT licence.
 
 This is a fork of [Ascii-Animals-extension](https://github.com/Pawan-webdeveloper/Ascii-Animals-extension), a Chrome extension by Pawan-webdeveloper. This version adds five animals, the living backgrounds, the widgets and the search suggestions.
 ```
@@ -74,11 +74,13 @@ Your settings (including the name shown in the greeting, your stocks and your we
 
 Your most visited sites and, if you allow it, your history and bookmarks are read on your device to show shortcuts and suggestions. They are never sent anywhere. Your bookmarks are never modified.
 
+The extension doesn't run in private windows, so it stores nothing from them.
+
 **What is sent, only after you accept Firefox's prompt**
 
 - Yahoo Finance (query1.finance.yahoo.com): the ticker and period of each stock widget you show, when the widget loads and then every 1 to 10 minutes while the tab is visible; and the words you type in the stock search, when you pause.
 - Open-Meteo (geocoding-api.open-meteo.com and api.open-meteo.com): the name of the city you enter and your browser's language, each time you set it; then the coordinates of that city, when the widget loads and every 15 minutes while the tab is visible. The extension never asks for your device's location.
-- Your default search engine, if it is Google, Bing, DuckDuckGo, Ecosia or Qwant: the text you type in the search bar, when you pause, to get suggestions. Addresses, e-mail addresses and texts over 80 characters are not sent. In a private window, nothing is sent while you type.
+- Your default search engine, if it is Google, Bing, DuckDuckGo, Ecosia or Qwant: the text you type in the search bar, when you pause, to get suggestions. Addresses, e-mail addresses and texts over 80 characters are not sent.
 
 These requests carry no cookies and no identifier added by the extension. Like any website you visit, these services see your IP address, and handle the requests under their own privacy policies.
 
@@ -116,7 +118,7 @@ Sent: the city typed and the browser's language, then the city's coordinates (on
 Test: menu > Widgets > Weather > type a city > Set.
 
 3. Search suggestions: the default engine only (Google, Bing, DuckDuckGo, Ecosia or Qwant), searchTerms
-Sent: the text of the search bar when typing pauses, except addresses, e-mails, texts over 80 characters, and anything in a private window.
+Sent: the text of the search bar when typing pauses, except addresses, e-mails and texts over 80 characters.
 Test: click the search bar > "Google suggestions" > accept > type a word.
 
 Stocks and suggestions share searchTerms, but each needs its own site: accepting one never turns the other on. Turning the suggestions off (Tweaks) removes the engines' sites, and searchTerms unless the stocks still use it.
@@ -127,6 +129,9 @@ They run through browser.search.query() with the default engine, which is not ch
 PERMISSIONS
 storage: settings, notes. search: search with the default engine and know its name. topSites: shortcuts, suggestions.
 history (optional): history.search() only. bookmarks (optional): bookmarks.search() only. Firefox says "Read and modify bookmarks", as no read-only permission exists, but bookmarks are never created, changed or removed. All of this stays on the device.
+
+PRIVATE WINDOWS
+"incognito": "not_allowed", because the page saves settings and notes.
 
 ANDROID
 Desktop only: no gecko_android key on purpose, hence the linter's warning.

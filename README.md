@@ -207,6 +207,7 @@ doesn't allow the other. To take it back, go to `about:addons`, pick the extensi
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
 | "Show top sites" off: the row stayed visible (`display: flex` beat `hidden`) | The row is hidden |
 | Plain background | Backgrounds to choose from (forest, tropical forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
+| Can be allowed in private windows | Never runs in private windows (`"incognito": "not_allowed"`) |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
 | None | Manifest: `gecko` id and data collection declaration, required by addons.mozilla.org. Nothing is collected or reached at install: the stocks, the weather and the search suggestions each ask first |
 
@@ -221,8 +222,10 @@ suggestions.
 
 The search bar sends nothing while you type, unless you allow the suggestions of your
 search engine. It then sends that engine what you type, once you pause, without cookies.
-Addresses, e-mails and long texts are never sent that way, and in a private window
-nothing is sent while you type.
+Addresses, e-mails and long texts are never sent that way.
+
+The extension doesn't run in private windows, so that nothing from them is ever saved:
+Firefox shows its own new tab there.
 
 Widgets make no request until you allow it in Firefox, and then only when they are
 turned on, or when you search for a stock. Firefox asks on each device, even when your

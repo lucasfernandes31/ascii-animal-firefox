@@ -29,9 +29,6 @@ const ASK_KEY = "asciiNewtab.suggestAsked"; // "Not now" was picked in the list
 // its entry above (null when it has none).
 const sources = { engine: "", suggester: SUGGESTERS[0], pages: false, words: false, top: [], hosts: new Map(), icons: new Map(), at: 0, accessAt: 0 };
 
-// in a private window, nothing is read from the history or sent while typing
-const isPrivate = () => !!(ext && ext.extension && ext.extension.inIncognitoContext);
-
 // lower case, without accents
 const bare = (s) =>
   s
@@ -73,7 +70,6 @@ function searchedWords(u) {
 async function refreshAccess(force) {
   if (!force && Date.now() - sources.accessAt < 10e3) return;
   sources.accessAt = Date.now();
-  const secret = isPrivate();
   try {
     const engines = ext && ext.search && ext.search.get ? await ext.search.get() : [];
     const chosen = engines.find((e) => e.isDefault);
@@ -84,8 +80,8 @@ async function refreshAccess(force) {
   } catch {
     /* keep the last one known */
   }
-  sources.pages = !secret && !!(ext && ext.permissions) && (await hasPermissions(PAGES_ACCESS));
-  sources.words = !secret && !!sources.suggester && (await hasPermissions(wordsAccess(sources.suggester)));
+  sources.pages = !!(ext && ext.permissions) && (await hasPermissions(PAGES_ACCESS));
+  sources.words = !!sources.suggester && (await hasPermissions(wordsAccess(sources.suggester)));
 }
 
 // allowed or taken back, here, in another tab or in about:addons
@@ -347,7 +343,7 @@ function setupComposer() {
   // The line that offers the other sources, until they are allowed or put off.
   function drawMore() {
     const asks = [];
-    if (ext && ext.permissions && !isPrivate() && !readLocal(ASK_KEY, null)) {
+    if (ext && ext.permissions && !readLocal(ASK_KEY, null)) {
       if (!sources.pages) asks.push(["History and bookmarks", PAGES_ACCESS]);
       if (!sources.words && sources.suggester) asks.push([`${sources.suggester.name} suggestions`, wordsAccess(sources.suggester)]);
     }

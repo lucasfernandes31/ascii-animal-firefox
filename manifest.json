@@ -3,6 +3,7 @@
   "name": "Pixel Menagerie New Tab",
   "version": "1.21.0",
   "description": "Replaces the new tab page with drifting pixel and ASCII animals behind a search bar, with optional widgets: stock prices, weather, calendar and notes.",
+  "incognito": "not_allowed",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
