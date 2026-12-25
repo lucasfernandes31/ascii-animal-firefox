@@ -2,32 +2,21 @@
 /* =========================================================================
    The search bar: a list of suggestions, and addresses completed while typing.
 
-   They come from three places. Your most visited sites, which the extension
-   can always read; your history and bookmarks, and the suggestions of your
-   search engine, only once you have allowed them. Loaded before newtab.js,
-   whose functions are only used later, when the page runs.
+   Everything comes from Firefox itself, and nothing is sent while typing. Your
+   most visited sites, which the extension can always read; your history and
+   bookmarks, only once you have allowed them. Loaded before newtab.js, whose
+   functions are only used later, when the page runs.
    ========================================================================= */
 
-// The search engines that give suggestions, recognised by their name in Firefox.
-// Each answers [typed text, [suggestion, …], …].
-const SUGGESTERS = [
-  { name: "Google", match: /^google/i, origin: "https://suggestqueries.google.com/*", url: "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=" },
-  { name: "Bing", match: /^bing/i, origin: "https://www.bing.com/*", url: "https://www.bing.com/osjson.aspx?query=" },
-  { name: "DuckDuckGo", match: /^duckduckgo/i, origin: "https://ac.duckduckgo.com/*", url: "https://ac.duckduckgo.com/ac/?type=list&q=" },
-  { name: "Ecosia", match: /^ecosia/i, origin: "https://ac.ecosia.org/*", url: "https://ac.ecosia.org/autocomplete?type=list&q=" },
-  { name: "Qwant", match: /^qwant/i, origin: "https://api.qwant.com/*", url: "https://api.qwant.com/v3/suggest?client=opensearch&q=" },
-];
-
 const PAGES_ACCESS = { permissions: ["history", "bookmarks"] };
-const wordsAccess = (S) => ({ origins: [S.origin], data_collection: ["searchTerms"] });
 
-const SITE_ROWS = 4; // with searches under them; more when there are none
-const WORD_ROWS = 5;
+const SITE_ROWS = 4; // with past searches under them; more when there are none
+const PAST_ROWS = 3;
 const ASK_KEY = "asciiNewtab.suggestAsked"; // "Not now" was picked in the list
 
-// What the list can draw on. `engine` is Firefox's default search engine, `suggester`
-// its entry above (null when it has none).
-const sources = { engine: "", suggester: SUGGESTERS[0], pages: false, words: false, top: [], hosts: new Map(), icons: new Map(), at: 0, accessAt: 0 };
+// What the list can draw on. `engine` is the name of Firefox's default search engine,
+// `pages` tells if the history and bookmarks are allowed.
+const sources = { engine: "", pages: false, top: [], hosts: new Map(), icons: new Map(), at: 0, accessAt: 0 };
 
 // lower case, without accents
 const bare = (s) =>
@@ -73,15 +62,11 @@ async function refreshAccess(force) {
   try {
     const engines = ext && ext.search && ext.search.get ? await ext.search.get() : [];
     const chosen = engines.find((e) => e.isDefault);
-    if (chosen) {
-      sources.engine = chosen.name;
-      sources.suggester = SUGGESTERS.find((S) => S.match.test(chosen.name)) || null;
-    }
+    if (chosen) sources.engine = chosen.name;
   } catch {
     /* keep the last one known */
   }
   sources.pages = !!(ext && ext.permissions) && (await hasPermissions(PAGES_ACCESS));
-  sources.words = !!sources.suggester && (await hasPermissions(wordsAccess(sources.suggester)));
 }
 
 // allowed or taken back, here, in another tab or in about:addons
@@ -210,21 +195,6 @@ function rankPages(typed, pages, max) {
     .slice(0, max);
 }
 
-// Never sent: anything that looks like an address, an e-mail or a long pasted text.
-const canSend = (text) => text.length > 1 && text.length <= 80 && !/[@\\]|:\/\//.test(text) && !looksLikeUrl(text);
-
-const wordsCache = new Map();
-
-async function askEngine(text) {
-  const key = `${sources.suggester.name}:${text}`;
-  if (wordsCache.has(key)) return wordsCache.get(key);
-  const json = await getJSON(sources.suggester.url + encodeURIComponent(text));
-  const list = Array.isArray(json) && Array.isArray(json[1]) ? json[1].filter((s) => typeof s === "string" && s).slice(0, 10) : [];
-  if (wordsCache.size > 200) wordsCache.clear();
-  wordsCache.set(key, list);
-  return list;
-}
-
 /* ---------- opening ---------- */
 
 function openAddress(url, newTab) {
@@ -233,11 +203,9 @@ function openAddress(url, newTab) {
   else window.open(url, "_blank");
 }
 
+// with the user's default search engine, as set in Firefox
 function searchFor(text, newTab) {
-  const fallback = () => openAddress(`https://www.google.com/search?q=${encodeURIComponent(text)}`, newTab);
-  // the user's default search engine, as set in Firefox
-  if (ext && ext.search && ext.search.query) ext.search.query({ text, disposition: newTab ? "NEW_TAB" : "CURRENT_TAB" }).catch(fallback);
-  else fallback();
+  if (ext && ext.search && ext.search.query) ext.search.query({ text, disposition: newTab ? "NEW_TAB" : "CURRENT_TAB" });
 }
 
 function typedAddress(text) {
@@ -279,9 +247,7 @@ function setupComposer() {
   let moved = false;
   let drawn = ""; // what the list shows
   let asked = 0; // number of the last change: late answers to older ones are dropped
-  let timer = 0;
   let found = { pages: [], searches: [] };
-  let words = [];
 
   function siteRow(p) {
     const home = p.u.pathname === "/" && !p.u.search;
@@ -292,16 +258,16 @@ function setupComposer() {
   function buildRows() {
     if (!typed) return sources.top.slice(0, 8).map(siteRow);
     const out = [];
-    const searchRow = { kind: "search", text: typed, note: `Search with ${sources.engine || "Google"}`, fill: typed };
+    const searchRow = { kind: "search", text: typed, note: sources.engine ? `Search with ${sources.engine}` : "Search the web", fill: typed };
     if (completed) out.push({ kind: "site", url: completed.url, title: completed.title || completed.name, note: completed.name, fill: completed.text, icon: sources.icons.get(completed.name) }, searchRow);
     else if (looksLikeUrl(typed)) out.push({ kind: "site", url: typedAddress(typed), title: typed, note: "Open this address", fill: typed });
     else out.push(searchRow);
 
-    const known = [...found.searches.slice(0, 2), ...words.filter((w) => !found.searches.slice(0, 2).some((s) => bare(s) === bare(w)))].filter((w) => bare(w) !== bare(typed));
+    const past = found.searches.filter((w) => bare(w) !== bare(typed)).slice(0, PAST_ROWS);
     const first = out[0].kind === "site" && webUrl(out[0].url);
     const pages = rankPages(typed, [...sources.top, ...found.pages], 12).filter((p) => !first || p.key !== shortUrl(first));
-    out.push(...pages.slice(0, known.length ? SITE_ROWS : 7).map(siteRow));
-    known.slice(0, WORD_ROWS).forEach((text) => out.push({ kind: "search", text, fill: text, past: found.searches.includes(text) }));
+    out.push(...pages.slice(0, past.length ? SITE_ROWS : 7).map(siteRow));
+    past.forEach((text) => out.push({ kind: "search", text, fill: text, past: true }));
     return out;
   }
 
@@ -311,7 +277,7 @@ function setupComposer() {
       li.append(siteIcon(row.icon), h("span", { class: "suggest-text", text: row.title }), h("span", { class: "suggest-note", text: row.note === row.title ? "" : row.note }));
       if (row.marked) li.append(h("span", { class: "suggest-mark", title: "Bookmark", text: "★" }));
     } else {
-      // what the suggestion adds to the text stands out
+      // what a past search adds to the text stands out
       const same = typed && bare(row.text).startsWith(bare(typed)) && row.text.length > typed.length ? typed.length : 0;
       li.append(rowIcon(row.past ? "past" : "search"), h("span", { class: "suggest-text" }, h("span", { class: same ? "suggest-typed" : null, text: row.text.slice(0, same || undefined) }), same ? row.text.slice(same) : ""));
       if (row.note) li.append(h("span", { class: "suggest-note", text: row.note }));
@@ -340,18 +306,13 @@ function setupComposer() {
     if (show) box.style.maxHeight = `${Math.max(120, window.innerHeight - form.getBoundingClientRect().bottom - 24)}px`;
   }
 
-  // The line that offers the other sources, until they are allowed or put off.
+  // The line that offers the history and bookmarks, until they are allowed or put off.
   function drawMore() {
-    const asks = [];
-    if (ext && ext.permissions && !readLocal(ASK_KEY, null)) {
-      if (!sources.pages) asks.push(["History and bookmarks", PAGES_ACCESS]);
-      if (!sources.words && sources.suggester) asks.push([`${sources.suggester.name} suggestions`, wordsAccess(sources.suggester)]);
-    }
-    more.hidden = !asks.length;
-    if (!asks.length) return more.replaceChildren();
+    more.hidden = !(ext && ext.permissions) || sources.pages || !!readLocal(ASK_KEY, null);
+    if (more.hidden) return more.replaceChildren();
     more.replaceChildren(
       h("span", { text: "Also suggest from:" }),
-      ...asks.map(([text, access]) => h("button", { type: "button", class: "suggest-allow", text, onclick: () => allow(access) })),
+      h("button", { type: "button", class: "suggest-allow", text: "History and bookmarks", onclick: allow }),
       h("button", {
         type: "button",
         class: "suggest-later",
@@ -365,8 +326,8 @@ function setupComposer() {
   }
 
   // straight from the click: Firefox only asks the user after a user action
-  function allow(access) {
-    askPermissions(access).then(async () => {
+  function allow() {
+    askPermissions(PAGES_ACCESS).then(async () => {
       sources.at = 0;
       await refreshAccess(true);
       input.focus();
@@ -386,7 +347,6 @@ function setupComposer() {
   }
 
   function close() {
-    clearTimeout(timer);
     asked++;
     moved = false;
     active = -1;
@@ -396,13 +356,11 @@ function setupComposer() {
   }
 
   async function update() {
-    clearTimeout(timer);
     const mine = ++asked;
     moved = false;
     send.disabled = input.value.trim() === "";
     if (!settings.suggest) return close();
     // what still fits stays on screen until the new answers are in
-    words = typed ? words.filter((w) => bare(w).startsWith(bare(typed))) : [];
     found = { pages: found.pages, searches: typed ? found.searches.filter((w) => bare(w).includes(bare(typed))) : [] };
     draw();
     await refreshAccess();
@@ -410,16 +368,7 @@ function setupComposer() {
     if (mine !== asked) return;
     draw();
     if (!typed) return;
-    const text = typed;
-    if (sources.words && canSend(text)) {
-      timer = setTimeout(async () => {
-        const answer = await askEngine(text).catch(() => []);
-        if (mine !== asked) return;
-        words = answer;
-        draw();
-      }, 130); // once the typing pauses
-    } else words = [];
-    const local = await findPages(text);
+    const local = await findPages(typed);
     if (mine !== asked) return;
     found = local;
     draw();
@@ -496,30 +445,13 @@ function setupComposer() {
   refreshAccess().then(refreshSites);
 }
 
-/* ---------- the two switches in the Tweaks ---------- */
+/* ---------- the switch in the Tweaks ---------- */
 
-const suggestAccess = {
-  pages: { on: () => sources.pages, access: () => PAGES_ACCESS },
-  words: { on: () => sources.words, access: () => sources.suggester && wordsAccess(sources.suggester) },
-};
-
-// What to take back when the engine's suggestions are turned off: the address of every
-// engine, so that changing the default one doesn't bring them back. The consent to send
-// search terms is shared with the stocks: it stays as long as they can reach their site.
-async function wordsToDrop() {
-  const stocks = await hasPermissions({ origins: STOCK_ACCESS.origins });
-  const drop = { origins: SUGGESTERS.map((S) => S.origin) };
-  return stocks ? drop : { ...drop, data_collection: ["searchTerms"] };
-}
-
-async function switchAccess(kind) {
-  const source = suggestAccess[kind];
-  const access = source.access();
-  if (!access) return;
-  if (source.on()) {
-    await ext.permissions.remove(kind === "words" ? await wordsToDrop() : access).catch(() => false);
+async function switchPages() {
+  if (sources.pages) {
+    await ext.permissions.remove(PAGES_ACCESS).catch(() => false);
     writeLocal(ASK_KEY, { later: true }); // turned off on purpose: the list won't offer it again
-  } else await askPermissions(access);
+  } else await askPermissions(PAGES_ACCESS);
   sources.at = 0;
   await refreshAccess(true);
   await refreshSites();

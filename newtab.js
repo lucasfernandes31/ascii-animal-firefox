@@ -4394,8 +4394,7 @@ const CONTROLS = [
   { key: "shortcuts", label: "Show top sites", type: "switch" },
   { section: "Search bar" },
   { key: "suggest", label: "Suggestions while typing", type: "switch" },
-  { key: "suggestPages", label: "From history and bookmarks", type: "access", kind: "pages" },
-  { key: "suggestWords", label: "From your search engine", type: "access", kind: "words" },
+  { key: "suggestPages", label: "From history and bookmarks", type: "access" },
   { section: "New tab" },
   { key: "random", label: "Random animal each new tab", type: "switch" },
   { section: "Interaction" },
@@ -4491,7 +4490,7 @@ function buildTweaks() {
       b.id = id;
       b.className = "toggle";
       b.setAttribute("role", "switch");
-      b.addEventListener("click", () => switchAccess(c.kind).then(() => paintAccess(c)));
+      b.addEventListener("click", () => switchPages().then(() => paintAccess(c)));
       row.append(b);
       controlEls[c.key] = { c, input: b };
     } else {
@@ -4549,9 +4548,7 @@ function paintSwitch(c) {
 }
 
 function paintAccess(c) {
-  const b = controlEls[c.key].input;
-  b.setAttribute("aria-checked", String(suggestAccess[c.kind].on()));
-  b.disabled = !suggestAccess[c.kind].access(); // a search engine without suggestions
+  controlEls[c.key].input.setAttribute("aria-checked", String(sources.pages));
 }
 
 function syncTweaks() {

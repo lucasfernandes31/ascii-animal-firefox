@@ -12,12 +12,7 @@
   "optional_host_permissions": [
     "https://query1.finance.yahoo.com/*",
     "https://api.open-meteo.com/*",
-    "https://geocoding-api.open-meteo.com/*",
-    "https://suggestqueries.google.com/*",
-    "https://www.bing.com/*",
-    "https://ac.duckduckgo.com/*",
-    "https://ac.ecosia.org/*",
-    "https://api.qwant.com/*"
+    "https://geocoding-api.open-meteo.com/*"
   ],
   "icons": {
     "16": "icons/icon16.png",

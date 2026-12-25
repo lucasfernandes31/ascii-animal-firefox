@@ -39,14 +39,14 @@ Firefox 140 or later is required.
 - **Widgets** around the search bar: stock quotes, weather, calendar and notes.
 - A classic search bar with **suggestions**: it completes the address of the sites you
   often visit ("you" → youtube.com), and lists matching sites, pages from your history
-  and bookmarks, past searches, and what your search engine suggests. See
+  and bookmarks, and past searches. Nothing is sent while you type. See
   [Search bar](#search-bar).
 - Your most visited sites shown by their name ("Gmail", "YouTube") rather than their
   address.
 
-| An address completed while typing | Pages, past searches and suggestions |
+| An address completed while typing | Pages, a bookmark and past searches |
 | --- | --- |
-| ![The search bar completing "you" into youtube.com](docs/screenshots/search-address.jpg) | ![Pages, a past search and Google suggestions under the search bar](docs/screenshots/search-suggestions.jpg) |
+| ![The search bar completing "you" into youtube.com](docs/screenshots/search-address.jpg) | ![Pages, a bookmark and past searches under the search bar](docs/screenshots/search-suggestions.jpg) |
 
 | Butterflies on the flowers of the meadow | Dragons over the forest |
 | --- | --- |
@@ -126,21 +126,21 @@ Click the empty bar to see the sites you visit most, or start typing:
 
 - The address of a site you often visit is completed as you type: "you" becomes
   youtube.com, and `Enter` opens it. The search for "you" stays just below.
-- The list shows the sites and pages that match, then your past searches and the
-  suggestions of your search engine. A star marks a bookmark.
+- The list shows the sites and pages that match, then your past searches. A star marks a
+  bookmark.
 - `Ctrl`+click or a middle click on a suggestion opens it in a new tab.
 
-The suggestions come from three sources. Only the first is on from the start:
+`Enter` searches with Firefox's default engine. Until then nothing leaves your computer:
+the suggestions come from Firefox itself, not from the search engine. They have two
+sources, and only the first is on from the start:
 
 | Source | What it adds | How to turn it on |
 | --- | --- | --- |
 | Most visited sites | Up to 100 sites, one per domain, from the list Firefox keeps | Always on |
 | History and bookmarks | The exact pages you have visited, less visited sites, bookmarks and past searches | **History and bookmarks**, at the bottom of the list |
-| Search engine | Suggestions from Firefox's default engine: Google, Bing, DuckDuckGo, Ecosia or Qwant | **Google suggestions** (or the name of your engine), at the bottom of the list |
 
-Firefox asks you to confirm each one. You can turn them on and off later in the Tweaks,
-under *Search bar*, or turn off the suggestions altogether. What leaves your computer is
-described in [Privacy](#privacy).
+Firefox asks you to confirm. You can turn the history and bookmarks on and off later in
+the Tweaks, under *Search bar*, or turn off the suggestions altogether.
 
 ## Performance
 
@@ -201,7 +201,7 @@ doesn't allow the other. To take it back, go to `about:addons`, pick the extensi
 | Sliders styled with `::-webkit-slider-*` | Sliders styled with `::-moz-range-*` |
 | Frosted glass search bar on two lines, shortcuts inside it | Classic opaque search bar on one line, shortcuts below it |
 | 7 animals | 12: sea turtles (`8`), fireflies (`9`), dragons (`0`), fish schools (`-`) and parrots (`=`) added |
-| Search bar without suggestions | Suggestions and completed addresses, from the top sites, the history and bookmarks, and the default search engine |
+| Search bar without suggestions | Suggestions and completed addresses, from the top sites, the history and the bookmarks. Nothing is sent while typing |
 | Shortcuts: the page title if 22 characters or less, otherwise the address (`mail.google.com`) | The site name taken from the title ("Gmail", "YouTube"), without counters or email addresses |
 | Row of 7 animals at the top centre | Compact burger menu at the top left, with a small pixel icon for each animal, drawn by the same code as the scene |
 | Glass: blur plus an SVG distortion (`url(#glass-warp)`) in `backdrop-filter` | Glass: blur only. Firefox ignores the whole `backdrop-filter` when it contains that SVG filter |
@@ -209,7 +209,7 @@ doesn't allow the other. To take it back, go to `about:addons`, pick the extensi
 | Plain background | Backgrounds to choose from (forest, tropical forest, meadow, night glade, pond, seabed, beach, sky, starry night, or none), with a default one and your pick remembered for each animal |
 | Can be allowed in private windows | Never runs in private windows (`"incognito": "not_allowed"`) |
 | None | Widgets: quotes of the stocks you pick, weather, calendar, notes |
-| None | Manifest: `gecko` id and data collection declaration, required by addons.mozilla.org. Nothing is collected or reached at install: the stocks, the weather and the search suggestions each ask first |
+| None | Manifest: `gecko` id and data collection declaration, required by addons.mozilla.org. Nothing is collected or reached at install: the stocks and the weather each ask first |
 
 The "most visited sites" are those Firefox considers visited often enough: on a
 new profile the row stays empty at first.
@@ -220,9 +220,8 @@ No tracking: fonts and code ship with the extension. Settings are stored by
 Firefox, and the browsing history is only used locally, to show the shortcuts and the
 suggestions.
 
-The search bar sends nothing while you type, unless you allow the suggestions of your
-search engine. It then sends that engine what you type, once you pause, without cookies.
-Addresses, e-mails and long texts are never sent that way.
+The search bar sends nothing while you type. Your words only go to your search engine when
+you press `Enter` or pick a search.
 
 The extension doesn't run in private windows, so that nothing from them is ever saved:
 Firefox shows its own new tab there.
@@ -233,8 +232,7 @@ widgets come from another one through Firefox Sync.
 
 - Stocks ask Yahoo Finance (`query1.finance.yahoo.com`) for the price. Only the
   ticker is sent, without cookies. The search for a stock sends what you type in its
-  field, once you pause. Firefox calls this data "search terms", as for the suggestions
-  of the search bar, but each one has its own site to allow.
+  field, once you pause. Firefox calls this data "search terms".
 - Weather sends the chosen city to Open-Meteo, then its coordinates to get the
   forecast. Firefox calls this data "location".
 - Calendar and Notes make no requests. Notes stay in the browser

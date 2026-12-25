@@ -10,8 +10,7 @@
 
 // What each widget needs before its first request: the sites, and the user's consent to
 // send them something. Stocks send the words typed in their search, and the ticker picked
-// from its results: search terms, for lack of a closer category in Firefox. The suggestions
-// of the search bar use the same consent (see search.js), but not the same site.
+// from its results: search terms, for lack of a closer category in Firefox.
 const STOCK_ACCESS = { origins: ["https://query1.finance.yahoo.com/*"], data_collection: ["searchTerms"] };
 const WEATHER_ACCESS = { origins: ["https://api.open-meteo.com/*", "https://geocoding-api.open-meteo.com/*"], data_collection: ["locationInfo"] };
 const NOTES_KEY = "asciiNewtab.notes"; // storage.local, so notes survive clearing history
