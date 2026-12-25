@@ -82,7 +82,7 @@ async function getJSON(url) {
 
 // has the user allowed all of this?
 async function hasPermissions(request) {
-  if (!ext || !ext.permissions) return true; // page opened outside the extension: just try
+  if (!ext || !ext.permissions) return false; // page opened outside the extension: nobody to ask
   try {
     return await ext.permissions.contains(request);
   } catch {
@@ -93,7 +93,7 @@ async function hasPermissions(request) {
 // Must run straight from a click or a submit, before any await: Firefox only
 // shows the permission prompt for a user action. A request that fails is a no.
 function askPermissions(request) {
-  if (!ext || !ext.permissions) return Promise.resolve(true); // page opened outside the extension
+  if (!ext || !ext.permissions) return Promise.resolve(false); // page opened outside the extension
   try {
     return ext.permissions.request(request).catch(() => false);
   } catch {
