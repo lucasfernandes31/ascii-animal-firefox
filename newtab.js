@@ -4358,6 +4358,7 @@ function setupMenu() {
   });
   root.addEventListener("focusout", (ev) => {
     if (pressingInside || root.contains(ev.relatedTarget)) return;
+    if (!document.hasFocus()) return; // gone to Firefox's permission prompt: the menu waits
     close(false);
   });
 
